@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block page_title %}ARIMA Model Forecast{% endblock %}
+
+{% block content %}
+<div class="controls-card">
+    <div class="control-group">
+        <label for="symbol-select">Cryptocurrency</label>
+        <select id="symbol-select" class="select-input">
+            {% for symbol in symbols %}
+            <option value="{{ symbol }}" {% if symbol==default_symbol %}selected{% endif %}>
+                {{ symbol }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+    <button id="refresh-btn" class="btn-primary" style="margin-left: auto;">
+        <span class="btn-icon">&#x21BB;</span> Refresh
+    </button>
+</div>
+
+<!-- Model Info Card -->
+<div class="insight-card"
+    style="background: linear-gradient(135deg, rgba(59,130,246,0.15), rgba(59,130,246,0.05)); border-color: rgba(59,130,246,0.3);">
+    <div class="insight-icon">📉</div>
+    <div class="insight-content">
+        <div class="insight-title">ARIMA — AutoRegressive Integrated Moving Average</div>
+        <div class="insight-text">
+            A classical statistical model that uses past price values and trends to predict future prices.
+            Best for <b>stable, linear trends</b>. Predictions are conservative and based on recent momentum.
+        </div>
+    </div>
+</div>
+
+<!-- Prediction Insight -->
+<div class="insight-card">
+    <div class="insight-icon">🔮</div>
+    <div class="insight-content">
+        <div class="insight-title">ARIMA Forecast Analysis</div>
+        <div class="insight-text" id="forecast-insight">Generating prediction...</div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="chart-card">
+    <div class="chart-header">
+        <h2 id="chart-title">ARIMA — 7-Day Price Forecast</h2>
+    </div>
+    <div id="forecast-chart" class="chart-container">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <p>Running ARIMA model...</p>
+        </div>
+    </div>
+    <div
+        style="margin-top: 15px; font-size: 0.85rem; color: var(--text-secondary); text-align: center; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 8px;">
+        <p><strong>⚠️ Disclaimer:</strong> This forecast is an estimate based on recent trends. It does NOT guarantee
+            future prices.</p>
+    </div>
+</div>
+
+<!-- Prediction Table -->
+<div class="historical-stats-card">
+    <h3>ARIMA Predicted Daily Values</h3>
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; text-align: left;">
+            <thead>
+                <tr style="border-bottom: 1px solid var(--border-glass);">
+                    <th style="padding: 12px; color: var(--text-secondary);">Date</th>
+                    <th style="padding: 12px; color: var(--text-secondary);">Predicted Price</th>
+                    <th style="padding: 12px; color: var(--text-secondary);">Expected Move</th>
+                </tr>
+            </thead>
+            <tbody id="forecast-table-body"></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const MODEL_NAME = 'ARIMA';
+    const MODEL_COLOR = '#3b82f6';
+
+    async function loadForecast() {
+        const symbol = document.getElementById('symbol-select').value;
+        const chartContainer = document.getElementById('forecast-chart');
+        const tableBody = document.getElementById('forecast-table-body');
+        const insightTitle = document.querySelector('.insight-title:last-of-type');
+
+        chartContainer.innerHTML = '<div class="loading-spinner"><div class="spinner"></div><p>Running ' + MODEL_NAME + ' model...</p></div>';
+
+        try {
+            const [histResponse, predResponse] = await Promise.all([
+                fetch(`/api/historical/${symbol}?period=1mo&interval=1d`),
+                fetch(`/api/predict/${symbol}?model=${MODEL_NAME}`)
+            ]);
+
+            const histData = await histResponse.json();
+            const predData = await predResponse.json();
+
+            if (histData.error) { chartContainer.innerHTML = `<p class="error">${histData.error}</p>`; return; }
+
+            chartContainer.innerHTML = '';
+            const histChart = JSON.parse(histData.chart);
+            const historicalTrace = {
+                x: histChart.data[0].x, y: histChart.data[0].close,
+                name: 'Past History', type: 'scatter', mode: 'lines',
+                line: { color: '#94a3b8', width: 2 }
+            };
+            const traces = [historicalTrace];
+
+            let totalChange = 0, startPrice = 0, endPrice = 0;
+            if (predData.predictions && predData.predictions.length > 0) {
+                const predDates = predData.predictions.map(p => p.date);
+                const predPrices = predData.predictions.map(p => p.price);
+                const lastHistDate = historicalTrace.x[historicalTrace.x.length - 1];
+                const lastHistPrice = historicalTrace.y[historicalTrace.y.length - 1];
+                startPrice = lastHistPrice;
+                endPrice = predPrices[predPrices.length - 1];
+                totalChange = ((endPrice - startPrice) / startPrice) * 100;
+                predDates.unshift(lastHistDate); predPrices.unshift(lastHistPrice);
+                traces.push({ x: predDates, y: predPrices, name: `${MODEL_NAME} Prediction`, type: 'scatter', mode: 'lines+markers', line: { color: MODEL_COLOR, width: 2, dash: 'dot' }, marker: { color: MODEL_COLOR, size: 6 } });
+                tableBody.innerHTML = '';
+                for (let i = 1; i < predDates.length; i++) {
+                    const price = predPrices[i], prevPrice = predPrices[i - 1], change = price - prevPrice;
+                    const changeColor = change >= 0 ? '#00f5a0' : '#ef4444';
+                    const row = document.createElement('tr');
+                    row.style.borderBottom = '1px solid rgba(255,255,255,0.05)';
+                    row.innerHTML = `<td style="padding:12px">${predDates[i]}</td><td style="padding:12px;font-weight:bold">${formatCurrency(price)}</td><td style="padding:12px;color:${changeColor}">${change >= 0 ? '▲' : '▼'} ${formatCurrency(Math.abs(change))}</td>`;
+                    tableBody.appendChild(row);
+                }
+            }
+
+            const insightEl = document.getElementById('forecast-insight');
+            if (totalChange > 0) {
+                insightEl.innerHTML = `The <b>${MODEL_NAME}</b> model predicts a <b>positive trend</b>, rising by <span style="color:#00f5a0">+${totalChange.toFixed(2)}%</span> to reach <b>${formatCurrency(endPrice)}</b>.`;
+            } else {
+                insightEl.innerHTML = `The <b>${MODEL_NAME}</b> model predicts a <b>negative trend</b>, dropping by <span style="color:#ef4444">${totalChange.toFixed(2)}%</span> to <b>${formatCurrency(endPrice)}</b>.`;
+            }
+
+            const mH = getChartHeight(500);
+            const layout = getMobileChartLayout({
+                showlegend: true,
+                height: mH,
+                uirevision: 'true'
+            });
+            document.getElementById('forecast-chart').style.height = mH + 'px';
+            Plotly.newPlot('forecast-chart', traces, layout, getChartConfig());
+
+        } catch (error) {
+            console.error(error);
+            chartContainer.innerHTML = '<p class="error">Failed to load forecast data</p>';
+        }
+    }
+
+    document.getElementById('refresh-btn').addEventListener('click', loadForecast);
+    document.getElementById('symbol-select').addEventListener('change', loadForecast);
+    loadForecast();
+</script>
+{% endblock %}

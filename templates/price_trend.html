@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+
+{% block page_title %}Price Trend Analysis{% endblock %}
+
+{% block content %}
+<!-- Controls -->
+<div class="controls-card">
+    <div class="control-group">
+        <label for="symbol-select">Cryptocurrency</label>
+        <select id="symbol-select" class="select-input">
+            {% for symbol in symbols %}
+            <option value="{{ symbol }}" {% if symbol==default_symbol %}selected{% endif %}>
+                {{ symbol }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label for="period-select">Time Period</label>
+        <select id="period-select" class="select-input">
+            {% for key, value in periods.items() %}
+            <option value="{{ key }}" {% if key=='1y' %}selected{% endif %}>
+                {{ value }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label for="interval-select">Data Interval</label>
+        <select id="interval-select" class="select-input">
+            {% for key, value in intervals.items() %}
+            <option value="{{ key }}" {% if key=='1d' %}selected{% endif %}>
+                {{ value }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <!-- Technical Indicators -->
+    <div class="control-group" style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center;">
+        <label style="width: 100%; margin-bottom: 5px;">Indicators</label>
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <input type="checkbox" id="sma20-toggle" class="checkbox-input" checked>
+            <label for="sma20-toggle" style="margin:0; font-weight: normal; font-size: 0.85rem; cursor: pointer;">
+                Short-term Trend
+                <span class="info-icon"
+                    data-tooltip="Shows the average price over the last 20 days. Use this to spot short-term direction.">?</span>
+            </label>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <input type="checkbox" id="sma50-toggle" class="checkbox-input" checked>
+            <label for="sma50-toggle" style="margin:0; font-weight: normal; font-size: 0.85rem; cursor: pointer;">
+                Long-term Trend
+                <span class="info-icon"
+                    data-tooltip="Shows the average price over the last 50 days. Use this to spot the overall major trend.">?</span>
+            </label>
+        </div>
+    </div>
+
+    <button id="refresh-btn" class="btn-primary" style="margin-left: auto;">
+        <span class="btn-icon">&#x21BB;</span> Analyze
+    </button>
+</div>
+
+<!-- Simplified Insight -->
+<div class="insight-card">
+    <div class="insight-icon">📈</div>
+    <div class="insight-content">
+        <div class="insight-title">Trend Analysis</div>
+        <div class="insight-text" id="trend-insight">
+            Analyzing price movements...
+        </div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="chart-card">
+    <div class="chart-header">
+        <h2 id="chart-title">Price Trend Analysis</h2>
+    </div>
+    <div id="trend-chart" class="chart-container">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <p>Loading market data...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Trend Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">
+            Current Trend
+            <span class="info-icon"
+                data-tooltip="Determined by comparing the short-term trend (20d) vs long-term trend (50d).">?</span>
+        </div>
+        <div class="stat-value" id="trend-status">--</div>
+        <div class="stat-change" id="trend-strength">--</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">SMA 20 (Short-term)</div>
+        <div class="stat-value" id="sma20-value">--</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">SMA 50 (Long-term)</div>
+        <div class="stat-value" id="sma50-value">--</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">
+            Momentum (RSI)
+            <span class="info-icon"
+                data-tooltip="Relative Strength Index. Above 70 means 'Expensive/Overbought', Below 30 means 'Cheap/Oversold'.">?</span>
+        </div>
+        <div class="stat-value" id="rsi-value">--</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Calculate SMA
+    function calculateSMA(data, window) {
+        let sma = [];
+        for (let i = 0; i < data.length; i++) {
+            if (i < window - 1) {
+                sma.push(null);
+                continue;
+            }
+            let sum = 0;
+            for (let j = 0; j < window; j++) {
+                sum += data[i - j];
+            }
+            sma.push(sum / window);
+        }
+        return sma;
+    }
+
+    // Calculate RSI
+    function calculateRSI(prices, period = 14) {
+        if (prices.length < period + 1) return Array(prices.length).fill(null);
+
+        let gains = [];
+        let losses = [];
+
+        for (let i = 1; i < prices.length; i++) {
+            const diff = prices[i] - prices[i - 1];
+            gains.push(diff > 0 ? diff : 0);
+            losses.push(diff < 0 ? Math.abs(diff) : 0);
+        }
+
+        let avgGain = gains.slice(0, period).reduce((a, b) => a + b, 0) / period;
+        let avgLoss = losses.slice(0, period).reduce((a, b) => a + b, 0) / period;
+
+        let rsi = Array(period).fill(null); // padding
+        rsi.push(100 - (100 / (1 + avgGain / (avgLoss === 0 ? 1 : avgLoss))));
+
+        for (let i = period; i < gains.length; i++) {
+            avgGain = ((avgGain * (period - 1)) + gains[i]) / period;
+            avgLoss = ((avgLoss * (period - 1)) + losses[i]) / period;
+            const rs = avgGain / (avgLoss === 0 ? 1 : avgLoss);
+            rsi.push(100 - (100 / (1 + rs)));
+        }
+
+        return rsi; // This returns RSI array aligned with prices (shifted by 1)
+    }
+
+    async function loadTrendAnalysis() {
+        const symbol = document.getElementById('symbol-select').value;
+        const period = document.getElementById('period-select').value;
+        const interval = document.getElementById('interval-select').value;
+
+        const chartContainer = document.getElementById('trend-chart');
+        chartContainer.innerHTML = '<div class="loading-spinner"><div class="spinner"></div><p>Analyzing trend...</p></div>';
+
+        try {
+            const response = await fetch(`/api/historical/${symbol}?period=${period}&interval=${interval}&chart_type=candlestick`);
+            const data = await response.json();
+
+            if (data.error) {
+                chartContainer.innerHTML = `<p class="error">${data.error}</p>`;
+                return;
+            }
+
+            const chartData = JSON.parse(data.chart);
+            chartContainer.innerHTML = ''; // Clear spinner
+
+            // Extract Close prices for indicators
+            // Plotly data structure: chartData.data[0].close
+            const closePrices = chartData.data[0].close;
+            const dates = chartData.data[0].x;
+
+            // Calculate Indicators
+            const sma20 = calculateSMA(closePrices, 20);
+            const sma50 = calculateSMA(closePrices, 50);
+            const rsi = calculateRSI(closePrices, 14);
+
+            // Styling
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            const fontColor = isDark ? '#94a3b8' : '#475569';
+            const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+
+            const tH = getChartHeight(480);
+            const layout = getMobileChartLayout({
+                xaxis: { ...chartData.layout.xaxis, gridcolor: gridColor, tickfont: { size: isMobile() ? 8 : 10 } },
+                yaxis: { ...chartData.layout.yaxis, gridcolor: gridColor, tickfont: { size: isMobile() ? 8 : 10 } },
+                height: tH,
+                uirevision: 'true'
+            });
+
+            // Set container height explicitly
+            document.getElementById('trend-chart').style.height = tH + 'px';
+            chartData.layout = layout; // Apply refined layout back to chartData
+
+            // Add Indicators
+            if (document.getElementById('sma20-toggle').checked) {
+                chartData.data.push({
+                    x: dates, y: sma20,
+                    type: 'scatter', mode: 'lines',
+                    name: 'Short-term Trend (SMA 20)',
+                    line: { color: '#fbbf24', width: 1.5 }
+                });
+            }
+
+            if (document.getElementById('sma50-toggle').checked) {
+                chartData.data.push({
+                    x: dates, y: sma50,
+                    type: 'scatter', mode: 'lines',
+                    name: 'Long-term Trend (SMA 50)',
+                    line: { color: '#3b82f6', width: 1.5 }
+                });
+            }
+
+            Plotly.newPlot('trend-chart', chartData.data, chartData.layout, getChartConfig());
+
+            // Store trace indices for toggling:
+            // index 0 = candlestick price
+            // index 1 = SMA20 (if added)
+            // index 2 = SMA50 (if added)
+            // Always add both traces but control visibility via checkbox state
+            window._trendTraceCount = chartData.data.length; // 1 (price) + up to 2 SMAs
+
+            // Update Stats
+            const lastPrice = closePrices[closePrices.length - 1];
+            const lastSMA20 = sma20[sma20.length - 1];
+            const lastSMA50 = sma50[sma50.length - 1];
+            const lastRSI = rsi[rsi.length - 1];
+
+            document.getElementById('chart-title').textContent = `${symbol} Trend Analysis`;
+            document.getElementById('sma20-value').textContent = lastSMA20 ? formatCurrency(lastSMA20) : '--';
+            document.getElementById('sma50-value').textContent = lastSMA50 ? formatCurrency(lastSMA50) : '--';
+            document.getElementById('rsi-value').textContent = lastRSI ? lastRSI.toFixed(2) : '--';
+
+            // Determine Trend
+            const trendStatus = document.getElementById('trend-status');
+            const trendStrength = document.getElementById('trend-strength');
+            const insightText = document.getElementById('trend-insight');
+
+            let insight = "";
+
+            if (lastSMA20 && lastSMA50) {
+                if (lastSMA20 > lastSMA50) {
+                    trendStatus.textContent = "BULLISH (Up)";
+                    trendStatus.className = "stat-value high";
+                    trendStrength.textContent = "Buying Signal";
+                    insight = `The short-term trend is stronger than the long-term trend. This is generally a <b>good sign</b> for buyers.`;
+                } else {
+                    trendStatus.textContent = "BEARISH (Down)";
+                    trendStatus.className = "stat-value low";
+                    trendStrength.textContent = "Selling Signal";
+                    insight = `The short-term trend has fallen below the long-term trend. This usually suggests <b>caution</b> or a selling opportunity.`;
+                }
+            } else {
+                trendStatus.textContent = "NEUTRAL";
+                trendStatus.className = "stat-value";
+                trendStrength.textContent = "Insufficient Data";
+                insight = "Not enough data to calculate trend direction yet.";
+            }
+
+            // RSI Insight
+            if (lastRSI > 70) {
+                insight += " <br>However, the price might be too high (Overbought) right now.";
+            } else if (lastRSI < 30) {
+                insight += " <br>Also, the price looks cheap (Oversold), which might be a buying chance.";
+            }
+
+            insightText.innerHTML = insight;
+
+        } catch (error) {
+            console.error(error);
+            chartContainer.innerHTML = '<p class="error">Failed to load trend data</p>';
+        }
+    }
+
+    // Toggle SMA20 visibility in real-time without re-fetching
+    document.getElementById('sma20-toggle').addEventListener('change', function () {
+        const chartEl = document.getElementById('trend-chart');
+        if (!chartEl || !chartEl.data || chartEl.data.length < 2) return;
+        // Find the SMA20 trace (name contains 'Short-term')
+        const idx = chartEl.data.findIndex(t => t.name && t.name.includes('Short-term'));
+        if (idx === -1) return;
+        Plotly.restyle('trend-chart', { visible: this.checked ? true : 'legendonly' }, [idx]);
+    });
+
+    // Toggle SMA50 visibility in real-time without re-fetching
+    document.getElementById('sma50-toggle').addEventListener('change', function () {
+        const chartEl = document.getElementById('trend-chart');
+        if (!chartEl || !chartEl.data || chartEl.data.length < 2) return;
+        // Find the SMA50 trace (name contains 'Long-term')
+        const idx = chartEl.data.findIndex(t => t.name && t.name.includes('Long-term'));
+        if (idx === -1) return;
+        Plotly.restyle('trend-chart', { visible: this.checked ? true : 'legendonly' }, [idx]);
+    });
+
+    document.getElementById('refresh-btn').addEventListener('click', loadTrendAnalysis);
+    document.getElementById('symbol-select').addEventListener('change', loadTrendAnalysis);
+    document.getElementById('period-select').addEventListener('change', loadTrendAnalysis);
+    document.getElementById('interval-select').addEventListener('change', loadTrendAnalysis);
+
+    // Initial Load
+    loadTrendAnalysis();
+</script>
+{% endblock %}

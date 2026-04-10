@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+
+{% block page_title %}Risk Analysis{% endblock %}
+
+{% block content %}
+<div class="controls-card">
+    <div class="control-group">
+        <label for="symbol-select">Cryptocurrency</label>
+        <select id="symbol-select" class="select-input">
+            {% for symbol in symbols %}
+            <option value="{{ symbol }}" {% if symbol==default_symbol %}selected{% endif %}>
+                {{ symbol }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label for="period-select">Time Period</label>
+        <select id="period-select" class="select-input">
+            {% for key, value in periods.items() %}
+            <option value="{{ key }}" {% if key=='1y' %}selected{% endif %}>
+                {{ value }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label for="window-input">Rolling Window (Days)</label>
+        <input type="number" id="window-input" class="select-input" value="30" min="5" max="90">
+    </div>
+
+    <button id="refresh-btn" class="btn-primary" style="margin-left: auto;">
+        <span class="btn-icon">&#x21BB;</span> Analyze Risk
+    </button>
+</div>
+
+<!-- Risk Assessment Card -->
+<div class="insight-card">
+    <div class="insight-icon" id="risk-icon">🛡️</div>
+    <div class="insight-content">
+        <div class="insight-title">Risk Assessment</div>
+        <div class="insight-text" id="risk-insight">
+            Calculating risk levels...
+        </div>
+        <div class="stat-label" style="margin-top: 12px;">Risk Meter</div>
+        <div class="risk-meter" id="risk-meter-display">
+            <div class="risk-level"></div>
+            <div class="risk-level"></div>
+            <div class="risk-level"></div>
+            <div class="risk-level"></div>
+            <div class="risk-level"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="chart-card">
+    <div class="chart-header">
+        <h2 id="chart-title">Volatility Analysis</h2>
+        <div class="chart-info">
+            <span class="info-icon"
+                data-tooltip="Volatility measures how wildly prices swing. High peaks = Danger zone (or big opportunity).">?</span>
+        </div>
+    </div>
+    <div id="volatility-chart" class="chart-container">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <p>Calculing risk metrics...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Risk Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">
+            Current Stability
+            <span class="info-icon" data-tooltip="Lower percentage means the price is more stable right now.">?</span>
+        </div>
+        <div class="stat-value" id="current-vol">--%</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Avg Stability</div>
+        <div class="stat-value" id="avg-vol">--%</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Peak Risk</div>
+        <div class="stat-value high" id="max-vol">--%</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    async function loadVolatility() {
+        const symbol = document.getElementById('symbol-select').value;
+        const period = document.getElementById('period-select').value;
+        const window = document.getElementById('window-input').value;
+
+        const chartContainer = document.getElementById('volatility-chart');
+        chartContainer.innerHTML = '<div class="loading-spinner"><div class="spinner"></div><p>Calculating risk metrics...</p></div>';
+
+        try {
+            const response = await fetch(`/api/volatility/${symbol}?period=${period}&window=${window}`);
+            const data = await response.json();
+
+            if (!data.dates || data.dates.length === 0) {
+                chartContainer.innerHTML = '<p class="error">No data available for this period.</p>';
+                return;
+            }
+
+            chartContainer.innerHTML = '';
+
+            const trace1 = {
+                x: data.dates,
+                y: data.volatility,
+                name: 'Risk Level (Volatility)',
+                type: 'scatter',
+                mode: 'lines',
+                line: { color: '#ef4444', width: 2 },
+                fill: 'tozeroy',
+                fillcolor: 'rgba(239, 68, 68, 0.1)'
+            };
+
+            const trace2 = {
+                x: data.dates,
+                y: data.prices,
+                name: 'Price',
+                yaxis: 'y2',
+                type: 'scatter',
+                mode: 'lines',
+                line: { color: 'rgba(255,255,255,0.3)', width: 1, dash: 'dot' }
+            };
+
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            const fontColor = isDark ? '#94a3b8' : '#475569';
+            const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+
+            const vH = getChartHeight(500);
+            const layout = getMobileChartLayout({
+                yaxis: {
+                    title: isMobile() ? 'Risk %' : 'Risk % (Volatility)',
+                    range: [0, Math.max(...data.volatility) * 1.2]
+                },
+                yaxis2: {
+                    title: isMobile() ? 'Price' : 'Price ($)',
+                    overlaying: 'y',
+                    side: 'right',
+                    gridcolor: 'transparent',
+                    showgrid: false
+                },
+                showlegend: true,
+                height: vH,
+                uirevision: 'true'
+            });
+
+            // Set container height explicitly to match layout
+            document.getElementById('volatility-chart').style.height = vH + 'px';
+            Plotly.newPlot('volatility-chart', [trace1, trace2], layout, getChartConfig());
+
+            // Update Stats
+            const currentVol = data.current_volatility;
+            const avgVol = data.volatility.reduce((a, b) => a + b, 0) / data.volatility.length;
+            const maxVol = Math.max(...data.volatility);
+
+            document.getElementById('current-vol').textContent = currentVol.toFixed(2) + '%';
+            document.getElementById('avg-vol').textContent = avgVol.toFixed(2) + '%';
+            document.getElementById('max-vol').textContent = maxVol.toFixed(2) + '%';
+
+            // VISUAL RISK METER LOGIC
+            const riskMeter = document.getElementById('risk-meter-display');
+            const riskInsight = document.getElementById('risk-insight');
+            const riskIcon = document.getElementById('risk-icon');
+
+            // Clear current meter
+            riskMeter.innerHTML = '';
+            for (let i = 0; i < 5; i++) {
+                riskMeter.innerHTML += '<div class="risk-level"></div>';
+            }
+            const levels = riskMeter.children;
+
+            if (currentVol > 80) {
+                // High Risk
+                for (let i = 0; i < 5; i++) levels[i].className += " active high";
+                riskInsight.innerHTML = `<b>EXTREME RISK WARNING:</b> Prices are swinging wildly. <br>This is a dangerous time to trade if you aren't experienced. Rapid losses are possible.`;
+                riskIcon.textContent = "🔥";
+            } else if (currentVol > 50) {
+                // Medium-High
+                for (let i = 0; i < 4; i++) levels[i].className += " active med";
+                riskInsight.innerHTML = `<b>MODERATE RISK:</b> The market is choppy. Expect noticeable ups and downs.`;
+                riskIcon.textContent = "⚠️";
+            } else if (currentVol > 20) {
+                // Low-Medium
+                for (let i = 0; i < 2; i++) levels[i].className += " active low";
+                riskInsight.innerHTML = `<b>STABLE:</b> Prices are moving normally. Good time for standard investing.`;
+                riskIcon.textContent = "✅";
+            } else {
+                // Very Low
+                levels[0].className += " active low";
+                riskInsight.innerHTML = `<b>VERY QUIET:</b> Prices are barely moving. A big move might be coming soon (Calm before the storm).`;
+                riskIcon.textContent = "💤";
+            }
+
+            // Color code current volatility text
+            const volEl = document.getElementById('current-vol');
+            if (currentVol > avgVol * 1.5) volEl.className = 'stat-value high';
+            else volEl.className = 'stat-value';
+
+        } catch (error) {
+            console.error(error);
+            chartContainer.innerHTML = '<p class="error">Failed to load volatility data</p>';
+        }
+    }
+
+    document.getElementById('refresh-btn').addEventListener('click', loadVolatility);
+    document.getElementById('symbol-select').addEventListener('change', loadVolatility);
+    document.getElementById('period-select').addEventListener('change', loadVolatility);
+
+    // Initial Load
+    loadVolatility();
+</script>
+{% endblock %}

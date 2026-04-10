@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block page_title %}Diversification Check{% endblock %}
+
+{% block content %}
+<div class="controls-card">
+    <div style="flex: 1;">
+        <h3 style="margin-bottom: 5px;">Asset Correlation Matrix</h3>
+        <p style="color: var(--text-secondary); font-size: 0.9rem;">
+            See how different cryptocurrencies move together.
+        </p>
+    </div>
+
+    <div class="control-group">
+        <label for="period-select">Time Period</label>
+        <select id="period-select" class="select-input">
+            {% for key, value in periods.items() %}
+            <option value="{{ key }}" {% if key=='1y' %}selected{% endif %}>
+                {{ value }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <button id="refresh-btn" class="btn-primary">
+        <span class="btn-icon">&#x21BB;</span> Analyze
+    </button>
+</div>
+
+<!-- Insight -->
+<div class="insight-card">
+    <div class="insight-icon">🔗</div>
+    <div class="insight-content">
+        <div class="insight-title">What is this?</div>
+        <div class="insight-text">
+            This tool helps you check your <b>Diversification</b>.
+            <br>
+            • <b style="color: #ef4444">High Red (Near 1.0)</b>: Assets move together. If one crashes, the other likely
+            will too. (High risk if you own both)
+            <br>
+            • <b style="color: #00f5a0">Green/Blue (Near 0 or Negative)</b>: Assets move independently. This is good for
+            safety.
+        </div>
+    </div>
+</div>
+
+<!-- Heatmap -->
+<div class="chart-card">
+    <div id="correlation-heatmap" class="chart-container">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <p>Calculating correlations...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    async function loadCorrelation() {
+        const period = document.getElementById('period-select').value;
+        const chartContainer = document.getElementById('correlation-heatmap');
+
+        chartContainer.innerHTML = '<div class="loading-spinner"><div class="spinner"></div><p>Calculating correlations...</p></div>';
+
+        try {
+            const response = await fetch(`/api/correlation?period=${period}`);
+            const data = await response.json();
+
+            if (data.error) {
+                chartContainer.innerHTML = `<p class="error">${data.error}</p>`;
+                return;
+            }
+
+            if (!data.z || data.z.length === 0) {
+                chartContainer.innerHTML = `<p class="error">Not enough data to calculate correlations.</p>`;
+                return;
+            }
+
+            chartContainer.innerHTML = '';
+
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            const fontColor = isDark ? '#94a3b8' : '#475569';
+
+            const trace = {
+                z: data.z,
+                x: data.x,
+                y: data.y,
+                type: 'heatmap',
+                colorscale: [
+                    [0, '#00f5a0'],   // Low correlation (Green)
+                    [0.5, '#1e293b'], // Neutral (Dark)
+                    [1, '#ef4444']    // High correlation (Red)
+                ],
+                zmin: -1,
+                zmax: 1,
+                showscale: true
+            };
+
+            const cH = getChartHeight(600);
+            const mbl = isMobile();
+            const layout = getMobileChartLayout({
+                xaxis: { side: 'bottom', tickfont: { size: mbl ? 7 : 10 } },
+                yaxis: { automargin: true, tickfont: { size: mbl ? 7 : 10 } },
+                margin: mbl ? { t: 8, b: 60, l: 60, r: 8 } : { t: 12, b: 100, l: 100, r: 12 },
+                height: cH,
+                uirevision: 'true'
+            });
+
+            // Set container height explicitly
+            document.getElementById('correlation-heatmap').style.height = cH + 'px';
+            Plotly.newPlot('correlation-heatmap', [trace], layout, getChartConfig());
+
+        } catch (error) {
+            console.error(error);
+            chartContainer.innerHTML = '<p class="error">Failed to calculate correlation</p>';
+        }
+    }
+
+    document.getElementById('refresh-btn').addEventListener('click', loadCorrelation);
+    document.getElementById('period-select').addEventListener('change', loadCorrelation);
+
+    // Initial Load
+    setTimeout(loadCorrelation, 500); // Small delay to ensuring rendering
+</script>
+{% endblock %}

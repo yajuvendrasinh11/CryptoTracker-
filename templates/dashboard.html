@@ -1,0 +1,597 @@
+{% extends "base.html" %}
+
+{% block page_title %}Market Overview{% endblock %}
+
+{% block content %}
+<style>
+    .loading-pulse {
+        animation: pulse 1.5s infinite ease-in-out;
+        opacity: 0.7;
+        font-weight: 500;
+        color: var(--text-muted);
+    }
+    @keyframes pulse {
+        0% { opacity: 0.4; }
+        50% { opacity: 0.8; }
+        100% { opacity: 0.4; }
+    }
+</style>
+<!-- Controls -->
+<div class="controls-card">
+    <div class="control-group">
+        <label for="symbol-select">Cryptocurrency</label>
+        <select id="symbol-select" class="select-input">
+            {% for symbol in symbols %}
+            <option value="{{ symbol }}" {% if symbol==default_symbol %}selected{% endif %}>
+                {{ symbol }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label for="period-select">Time Period</label>
+        <select id="period-select" class="select-input">
+            {% for key, value in periods.items() %}
+            <option value="{{ key }}" {% if key=='1y' %}selected{% endif %}>
+                {{ value }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label for="interval-select">Data Interval</label>
+        <select id="interval-select" class="select-input">
+            {% for key, value in intervals.items() %}
+            <option value="{{ key }}" {% if key=='1d' %}selected{% endif %}>
+                {{ value }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label for="chart-type">View Style</label>
+        <select id="chart-type" class="select-input">
+            <option value="candlestick">Candlestick (Professional)</option>
+            <option value="line">Simple Line</option>
+        </select>
+    </div>
+
+    <!-- Prediction Toggle -->
+    <div class="control-group" style="display: flex; align-items: center; gap: 12px; min-width: max-content;">
+        <label class="switch-label" for="predict-toggle"
+            style="margin:0; cursor:pointer; white-space: nowrap; display: flex; flex-direction: column;">
+            <span
+                style="font-size: 0.9rem; font-weight: 600; color: var(--accent-secondary); display: flex; align-items: center; gap: 4px;">🔮
+                Forecast</span>
+            {% if not current_user.is_authenticated %}
+            <span style="font-size: 0.65rem; color: var(--text-muted);">(Login Req.)</span>
+            {% endif %}
+        </label>
+        <label class="switch" {% if not current_user.is_authenticated %}style="opacity: 0.5; cursor: not-allowed;"
+            title="Login required for forecasting" {% endif %}>
+            <input type="checkbox" id="predict-toggle" {% if not current_user.is_authenticated %}disabled{% endif %}>
+            <span class="slider round"></span>
+        </label>
+    </div>
+
+    <!-- Data Actions Dropdown -->
+    <div class="dropdown" style="position: relative;">
+        <button class="btn-secondary dropdown-btn">
+            <span class="btn-icon">⚡</span> Data Options &#9662;
+        </button>
+        <div class="dropdown-content">
+            <a href="#" id="action-export" style="display: flex; align-items: center; gap: 8px;">
+                <span>&#x2913;</span> Export CSV
+            </a>
+        </div>
+
+    </div>
+
+    <button id="refresh-btn" class="btn-primary">
+        <span class="btn-icon">&#x21BB;</span> Refresh
+    </button>
+</div>
+
+<!-- Import Modal -->
+<div id="import-modal" class="modal">
+    <div class="modal-content">
+        <span class="close-modal">&times;</span>
+        <h2>Import Cryptocurrency Data</h2>
+        <p>Upload a CSV file with a 'Symbol' column (e.g., BTC-USD).</p>
+        <form method="POST" action="{{ url_for('import_csv') }}" enctype="multipart/form-data" class="import-form">
+            <div class="file-upload-wrapper">
+                <input type="file" name="file" accept=".csv" required id="csv-file">
+            </div>
+            <button type="submit" class="btn-add">Upload & Import</button>
+        </form>
+    </div>
+</div>
+
+<!-- Export CSV Modal -->
+<div id="export-modal" class="modal">
+    <div class="modal-content" style="max-width: 460px;">
+        <span class="close-modal" id="close-export-modal">&times;</span>
+        <h2 style="margin-bottom: 8px;">&#x2913; Export CSV Data</h2>
+        <p style="color: var(--text-secondary); margin-bottom: 24px; font-size: 0.9rem;">Choose what data you want to
+            download:</p>
+
+        <!-- Option 1: Current Currency -->
+        <div id="export-single-btn"
+            style="display:flex; align-items:center; gap:16px; background:rgba(0,245,160,0.07); border:1px solid rgba(0,245,160,0.25); border-radius:12px; padding:16px 20px; margin-bottom:12px; cursor:pointer; transition: all 0.2s;"
+            onmouseover="this.style.background='rgba(0,245,160,0.14)'"
+            onmouseout="this.style.background='rgba(0,245,160,0.07)'">
+            <span style="font-size:2rem;">📄</span>
+            <div>
+                <div style="font-weight:700; color:var(--accent-primary); font-size:1rem;">Current Currency Only</div>
+                <div id="export-single-desc" style="font-size:0.8rem; color:var(--text-secondary); margin-top:2px;">
+                    Download data for the selected symbol</div>
+            </div>
+        </div>
+
+        <!-- Option 2: All Currencies -->
+        <div id="export-all-btn"
+            style="display:flex; align-items:center; gap:16px; background:rgba(0,217,245,0.07); border:1px solid rgba(0,217,245,0.25); border-radius:12px; padding:16px 20px; cursor:pointer; transition: all 0.2s;"
+            onmouseover="this.style.background='rgba(0,217,245,0.14)'"
+            onmouseout="this.style.background='rgba(0,217,245,0.07)'">
+            <span style="font-size:2rem;">📦</span>
+            <div>
+                <div style="font-weight:700; color:var(--accent-secondary); font-size:1rem;">All Currencies</div>
+                <div style="font-size:0.8rem; color:var(--text-secondary); margin-top:2px;">Download a combined CSV with
+                    all tracked cryptocurrencies</div>
+            </div>
+        </div>
+
+        <p style="margin-top:16px; font-size:0.75rem; color:var(--text-muted); text-align:center;">Files will be
+            downloaded to your browser's default download folder.</p>
+    </div>
+</div>
+
+<!-- Market Insight -->
+<div class="insight-card">
+    <div class="insight-icon">💡</div>
+    <div class="insight-content">
+        <div class="insight-title">Quick Market Check</div>
+        <div class="insight-text" id="market-insight">
+            Loading market analysis...
+        </div>
+    </div>
+</div>
+
+<!-- Key Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">
+            Current Price
+            <span class="info-icon" data-tooltip="The cost to buy one unit of this cryptocurrency right now.">?</span>
+        </div>
+        <div class="stat-value" id="current-price">$--</div>
+        <div class="stat-change" id="price-change">--</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">
+            Market Cap
+            <span class="info-icon"
+                data-tooltip="The total value of all coins in circulation. Higher market cap usually means more stability.">?</span>
+        </div>
+        <div class="stat-value" id="market-cap">$--</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">
+            Highest Today
+            <span class="info-icon" data-tooltip="The highest price reached in the last 24 hours.">?</span>
+        </div>
+        <div class="stat-value high" id="day-high">$--</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">
+            Lowest Today
+            <span class="info-icon" data-tooltip="The lowest price reached in the last 24 hours.">?</span>
+        </div>
+        <div class="stat-value low" id="day-low">$--</div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="chart-card">
+    <div class="chart-header">
+        <h2 id="chart-title">BTC-USD Price Chart</h2>
+        <div class="chart-info">
+            <span id="data-points">-- data points</span>
+        </div>
+    </div>
+    <div id="price-chart" class="chart-container">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <p>Loading chart data...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Historical Stats -->
+<div class="historical-stats-card">
+    <h3>Historical Analytics</h3>
+    <div class="historical-stats-grid">
+        <div class="hist-stat">
+            <span class="hist-label">Average Price</span>
+            <span class="hist-value" id="avg-price">$--</span>
+        </div>
+        <div class="hist-stat">
+            <span class="hist-label">Period High</span>
+            <span class="hist-value high" id="max-price">$--</span>
+        </div>
+        <div class="hist-stat">
+            <span class="hist-label">Period Low</span>
+            <span class="hist-value low" id="min-price">$--</span>
+        </div>
+        <div class="hist-stat">
+            <span class="hist-label">Price Change</span>
+            <span class="hist-value" id="period-change">--%</span>
+        </div>
+        <div class="hist-stat">
+            <span class="hist-label">
+                Volatility
+                <span class="info-icon"
+                    data-tooltip="A measure of how much the price moves up and down. High volatility means higher risk (and potential reward).">?</span>
+            </span>
+            <span class="hist-value" id="volatility">$--</span>
+        </div>
+        <div class="hist-stat">
+            <span class="hist-label">Avg Volume</span>
+            <span class="hist-value" id="avg-volume">--</span>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Fetch real-time data
+    async function fetchRealtimeData(symbol) {
+        try {
+            const response = await fetch(`/api/realtime/${symbol}`);
+            const data = await response.json();
+
+            if (data.error) {
+                console.error('Error:', data.error);
+                return;
+            }
+
+            // Update UI with animation
+            updateStatWithAnimation('current-price', formatCurrency(data.current_price));
+            updateStatWithAnimation('market-cap', formatCurrency(data.market_cap));
+
+            // Only update "Today" specific stats if the period is 1d
+            const period = document.getElementById('period-select').value;
+            if (period === '1d') {
+                updateStatWithAnimation('day-high', formatCurrency(data.day_high));
+                updateStatWithAnimation('day-low', formatCurrency(data.day_low));
+
+                // Calculate and show price change
+                const change = data.current_price - data.previous_close;
+                const changePct = (change / data.previous_close) * 100;
+                const changeEl = document.getElementById('price-change');
+
+                if (change >= 0) {
+                    changeEl.textContent = `+${formatCurrency(change)} (+${changePct.toFixed(2)}%)`;
+                    changeEl.className = 'stat-change positive';
+                } else {
+                    changeEl.textContent = `${formatCurrency(change)} (${changePct.toFixed(2)}%)`;
+                    changeEl.className = 'stat-change negative';
+                }
+
+                // Update Insight for daily view
+                const insightEl = document.getElementById('market-insight');
+                if (change >= 0) {
+                    insightEl.textContent = `${data.name} is performing well today! The price has increased by ${formatCurrency(change)} (${changePct.toFixed(2)}%). It's a green day for investors.`;
+                } else {
+                    insightEl.textContent = `${data.name} is currently down by ${Math.abs(changePct).toFixed(2)}%. The market is experiencing some selling pressure today.`;
+                }
+            }
+
+        } catch (error) {
+            console.error('Failed to fetch real-time data:', error);
+        }
+    }
+
+    // Animate stat updates
+    function updateStatWithAnimation(elementId, value) {
+        const el = document.getElementById(elementId);
+        if (!el) return;
+        el.style.opacity = '0.5';
+        el.textContent = value;
+        setTimeout(() => { el.style.opacity = '1'; }, 100);
+    }
+
+    // Modal Logic
+    const modal = document.getElementById('import-modal');
+    const importBtn = document.getElementById('action-import');
+    const closeBtn = document.querySelector('.close-modal');
+
+    if (importBtn) {
+        importBtn.onclick = function (e) {
+            e.preventDefault();
+            modal.style.display = "flex";
+        }
+    }
+
+    if (closeBtn) {
+        closeBtn.onclick = function () {
+            modal.style.display = "none";
+        }
+    }
+
+    window.onclick = function (event) {
+        if (event.target == modal) {
+            modal.style.display = "none";
+        }
+    }
+
+    // Feature Toggle Logic
+    let isPredicting = false;
+    const predictToggle = document.getElementById('predict-toggle');
+    if (predictToggle) {
+        predictToggle.addEventListener('change', function () {
+            isPredicting = this.checked;
+            refreshData();
+        });
+    }
+
+    // Fetch Prediction Data
+    async function fetchPrediction(symbol) {
+        if (!isPredicting) return null;
+
+        try {
+            const response = await fetch(`/api/predict/${symbol}`);
+            const data = await response.json();
+
+            if (data.error) {
+                console.log("Prediction error:", data.error);
+                return null;
+            }
+            return data.predictions;
+        } catch (e) {
+            console.error("Prediction fetch failed", e);
+            return null;
+        }
+    }
+
+    // Extended Historical Data Fetcher
+    async function fetchHistoricalData(symbol, period, interval, chartType) {
+        const chartContainer = document.getElementById('price-chart');
+        if (!chartContainer.hasChildNodes() || chartContainer.querySelector('.loading-spinner')) {
+            chartContainer.innerHTML = '<div class="loading-spinner"><div class="spinner"></div><p>Loading chart data...</p></div>';
+        }
+
+        try {
+            const [histResponse, predictionData] = await Promise.all([
+                fetch(`/api/historical/${symbol}?period=${period}&interval=${interval}&chart_type=${chartType}`),
+                fetchPrediction(symbol)
+            ]);
+
+            const data = await histResponse.json();
+
+            if (data.error) {
+                chartContainer.innerHTML = `<p class="error">Error: ${data.error}</p>`;
+                return;
+            }
+
+            chartContainer.innerHTML = '';
+
+            const chartData = JSON.parse(data.chart);
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            const fontColor = isDark ? '#94a3b8' : '#475569';
+            const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+
+            const chartH = getChartHeight(480);
+
+            // Refine layout using the global helper
+            const refinedLayout = getMobileChartLayout({
+                height: chartH,
+                title: '', // Remove redundant internal Plotly title to fix the huge top gap
+                xaxis: { ...chartData.layout.xaxis, gridcolor: gridColor, linecolor: gridColor },
+                yaxis: { ...chartData.layout.yaxis, gridcolor: gridColor, linecolor: gridColor }
+            });
+
+            // Handle secondary axes if they exist (for shared axes plots)
+            if (chartData.layout.xaxis2) refinedLayout.xaxis2 = { ...chartData.layout.xaxis2, gridcolor: gridColor };
+            if (chartData.layout.yaxis2) refinedLayout.yaxis2 = { ...chartData.layout.yaxis2, gridcolor: gridColor };
+
+            const container = document.getElementById('price-chart');
+            container.style.height = chartH + 'px';
+            container.style.minHeight = 'auto';
+
+            // Candlestick colors
+            if (chartData.data[0] && chartData.data[0].type === 'candlestick') {
+                chartData.data[0].increasing = { line: { color: '#00f5a0' }, fillcolor: '#00f5a0' };
+                chartData.data[0].decreasing = { line: { color: '#ef4444' }, fillcolor: '#ef4444' };
+            }
+
+            // Prediction overlay trace
+            if (predictionData) {
+                const predDates = predictionData.map(p => p.date);
+                const predPrices = predictionData.map(p => p.price);
+                chartData.data.push({
+                    x: predDates, y: predPrices,
+                    type: 'scatter', mode: 'lines+markers',
+                    name: 'Forecast (7d)',
+                    line: { color: '#00d9f5', width: 2, dash: 'dot' },
+                    marker: { size: isMobile() ? 4 : 6, color: '#00d9f5' }
+                });
+            }
+
+            Plotly.newPlot('price-chart', chartData.data, refinedLayout, getChartConfig());
+
+            const forecastText = isPredicting ? " + 7 Day Forecast" : "";
+            document.getElementById('chart-title').textContent = `${symbol} Price Chart${forecastText}`;
+            document.getElementById('data-points').textContent = `${data.data_count} historical points`;
+
+            const stats = data.stats;
+            document.getElementById('avg-price').textContent = formatCurrency(stats.avg_price);
+            document.getElementById('max-price').textContent = formatCurrency(stats.max_price);
+            document.getElementById('min-price').textContent = formatCurrency(stats.min_price);
+            document.getElementById('volatility').textContent = formatCurrency(stats.volatility);
+            document.getElementById('avg-volume').textContent = formatNumber(stats.avg_volume);
+
+            const periodChangeEl = document.getElementById('period-change');
+            if (stats.price_change_pct >= 0) {
+                periodChangeEl.textContent = `+${stats.price_change_pct.toFixed(2)}%`;
+                periodChangeEl.className = 'hist-value high';
+            } else {
+                periodChangeEl.textContent = `${stats.price_change_pct.toFixed(2)}%`;
+                periodChangeEl.className = 'hist-value low';
+            }
+
+            // Update Market Insight based on period performance
+            const periodSelect = document.getElementById('period-select');
+            const periodName = periodSelect.options[periodSelect.selectedIndex].text;
+            const insightEl = document.getElementById('market-insight');
+            
+            if (stats.price_change_pct >= 0) {
+                insightEl.innerHTML = `<strong style="color: var(--accent-primary);">${symbol}</strong> is showing a <strong>positive trend</strong> over the last <strong>${periodName}</strong>, with a growth of <strong>${stats.price_change_pct.toFixed(2)}%</strong>. Average price during this timeframe was ${formatCurrency(stats.avg_price)}.`;
+            } else {
+                insightEl.innerHTML = `<strong style="color: var(--accent-secondary);">${symbol}</strong> has experienced a <strong>${Math.abs(stats.price_change_pct).toFixed(2)}% decline</strong> over the last <strong>${periodName}</strong>. The market low for this period was ${formatCurrency(stats.min_price)}.`;
+            }
+
+            // Sync top stat cards for non-1d periods
+            const changeEl = document.getElementById('price-change');
+            if (period !== '1d') {
+                const highLabel = document.querySelector('[for="day-high"]') || document.getElementById('day-high').parentElement.querySelector('.stat-label');
+                const lowLabel = document.querySelector('[for="day-low"]') || document.getElementById('day-low').parentElement.querySelector('.stat-label');
+                
+                if (highLabel) highLabel.firstChild.textContent = `Highest ${periodName} `;
+                if (lowLabel) lowLabel.firstChild.textContent = `Lowest ${periodName} `;
+                
+                updateStatWithAnimation('day-high', formatCurrency(stats.max_price));
+                updateStatWithAnimation('day-low', formatCurrency(stats.min_price));
+
+                // Also update the main price change badge
+                if (stats.price_change >= 0) {
+                    changeEl.textContent = `+${formatCurrency(stats.price_change)} (+${stats.price_change_pct.toFixed(2)}%)`;
+                    changeEl.className = 'stat-change positive';
+                } else {
+                    changeEl.textContent = `${formatCurrency(stats.price_change)} (${stats.price_change_pct.toFixed(2)}%)`;
+                    changeEl.className = 'stat-change negative';
+                }
+            } else {
+                // Reset to Today if period is 1d (Real-time data will fill this anyway, but labels need reset)
+                const highLabel = document.getElementById('day-high').parentElement.querySelector('.stat-label');
+                const lowLabel = document.getElementById('day-low').parentElement.querySelector('.stat-label');
+                if (highLabel) highLabel.firstChild.textContent = 'Highest Today ';
+                if (lowLabel) lowLabel.firstChild.textContent = 'Lowest Today ';
+            }
+
+        } catch (error) {
+            console.error('Failed to fetch historical data:', error);
+            chartContainer.innerHTML = '<p class="error">Failed to load chart data. Please try again.</p>';
+        }
+    }
+
+    // Download CSV - triggers real browser file download
+    function downloadCSV(symbol, period, interval) {
+        const url = `/api/download/${symbol}?period=${period}&interval=${interval}`;
+        triggerDownload(url, `${symbol}_${period}.csv`);
+    }
+
+    function downloadAllCSV(period, interval) {
+        const url = `/api/download-all?period=${period}&interval=${interval}`;
+        triggerDownload(url, `all_crypto_${period}.csv`);
+    }
+
+    function triggerDownload(url, filename) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        // Close modal after triggering download
+        document.getElementById('export-modal').style.display = 'none';
+    }
+
+    // Export Modal Logic
+    const exportModal = document.getElementById('export-modal');
+    const exportBtn = document.getElementById('action-export');
+    const closeExportBtn = document.getElementById('close-export-modal');
+
+    if (exportBtn) {
+        exportBtn.onclick = function (e) {
+            e.preventDefault();
+            const symbol = document.getElementById('symbol-select').value;
+            const period = document.getElementById('period-select').value;
+            document.getElementById('export-single-desc').textContent = `Download ${symbol} data for ${period}`;
+            exportModal.style.display = 'flex';
+        };
+    }
+
+    if (closeExportBtn) {
+        closeExportBtn.onclick = () => exportModal.style.display = 'none';
+    }
+
+    document.getElementById('export-single-btn').addEventListener('click', () => {
+        const symbol = document.getElementById('symbol-select').value;
+        const period = document.getElementById('period-select').value;
+        const interval = document.getElementById('interval-select').value;
+        downloadCSV(symbol, period, interval);
+    });
+
+    document.getElementById('export-all-btn').addEventListener('click', () => {
+        const period = document.getElementById('period-select').value;
+        const interval = document.getElementById('interval-select').value;
+        downloadAllCSV(period, interval);
+    });
+
+    window.addEventListener('click', (e) => {
+        if (e.target === exportModal) exportModal.style.display = 'none';
+    });
+
+    // Refresh all data
+    function refreshData() {
+        const symbol = document.getElementById('symbol-select').value;
+        const period = document.getElementById('period-select').value;
+        const interval = document.getElementById('interval-select').value;
+        const chartType = document.getElementById('chart-type').value;
+
+        // Immediate UI feedback to prevent "stale data" perception
+        const insightEl = document.getElementById('market-insight');
+        insightEl.innerHTML = '<span class="loading-pulse">Updating market insight...</span>';
+        
+        const priceChangeEl = document.getElementById('price-change');
+        priceChangeEl.textContent = '...';
+        priceChangeEl.className = 'stat-change';
+
+        if (period !== '1d') {
+            const periodSelect = document.getElementById('period-select');
+            const periodName = periodSelect.options[periodSelect.selectedIndex].text;
+            
+            const highLabel = document.getElementById('day-high').parentElement.querySelector('.stat-label');
+            const lowLabel = document.getElementById('day-low').parentElement.querySelector('.stat-label');
+            
+            if (highLabel) highLabel.firstChild.textContent = `Highest ${periodName} `;
+            if (lowLabel) lowLabel.firstChild.textContent = `Lowest ${periodName} `;
+            
+            document.getElementById('day-high').textContent = '...';
+            document.getElementById('day-low').textContent = '...';
+        }
+
+        fetchRealtimeData(symbol);
+        fetchHistoricalData(symbol, period, interval, chartType);
+    }
+
+    // Event listeners
+    document.getElementById('refresh-btn').addEventListener('click', refreshData);
+    // (export handled by modal above)
+    document.getElementById('symbol-select').addEventListener('change', refreshData);
+    document.getElementById('period-select').addEventListener('change', refreshData);
+    document.getElementById('interval-select').addEventListener('change', refreshData);
+    document.getElementById('chart-type').addEventListener('change', refreshData);
+
+    // Auto-refresh every 60 seconds
+    setInterval(refreshData, 60000);
+
+    // Initial Data Load
+    refreshData();
+</script>
+{% endblock %}

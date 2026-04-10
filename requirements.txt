@@ -1,0 +1,10 @@
+yfinance>=0.2.36
+pandas>=2.0.0
+flask>=3.0.0
+plotly>=5.18.0
+flask-sqlalchemy
+flask-login
+email_validator
+psutil
+twilio
+python-dotenv

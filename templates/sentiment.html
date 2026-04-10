@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block page_title %}Sentiment Analysis{% endblock %}
+
+{% block content %}
+<div class="controls-card">
+    <div class="control-group">
+        <label for="symbol-select">Cryptocurrency</label>
+        <select id="symbol-select" class="select-input">
+            {% for symbol in symbols %}
+            <option value="{{ symbol }}" {% if symbol==default_symbol %}selected{% endif %}>
+                {{ symbol }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <button id="refresh-btn" class="btn-primary" style="margin-left: auto;">
+        <span class="btn-icon">&#x21BB;</span> Refresh Sentiment
+    </button>
+</div>
+
+<div class="stats-grid" style="display: grid; grid-template-columns: 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+    <!-- Fear & Greed Gauge - Full Width on Mobile, 2/3 on Desktop -->
+    <div class="stat-card" style="min-height: 250px;">
+        <div class="chart-header"
+            style="margin-bottom: 1rem; padding-bottom: 10px; border-bottom: 1px solid var(--border-glass);">
+            <h2 style="margin: 0; font-size: 1.25rem;">Crypto Fear & Greed Index</h2>
+            <div class="chart-info">
+                <span id="fgi-value"
+                    style="background: rgba(0,245,160,0.1); color: #00f5a0; font-weight: bold; padding: 0.25rem 0.75rem; border-radius: 4px; font-size: 0.9rem;">Greed:
+                    74</span>
+            </div>
+        </div>
+        <div id="gauge-chart" style="height: 320px; width: 100%;"></div>
+    </div>
+
+    <!-- Social Volume Chart -->
+    <div class="stat-card" style="min-height: 250px;">
+        <h3 style="margin: 0 0 1rem 0; font-size: 1.25rem;">Social Volume</h3>
+        <div id="social-chart" style="height: 320px; width: 100%;"></div>
+    </div>
+</div>
+
+<style>
+    /* Responsive Grid for Sentiment Page */
+    @media (min-width: 768px) {
+        .stats-grid {
+            grid-template-columns: 1fr 1fr !important;
+        }
+    }
+
+    @media (min-width: 1024px) {
+        .stats-grid {
+            grid-template-columns: 2fr 1fr !important;
+        }
+    }
+</style>
+
+<div class="historical-stats-card">
+    <h3>Sentiment Sources</h3>
+    <div style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
+        <table style="width: 100%; border-collapse: collapse; text-align: left; min-width: 500px;">
+            <thead>
+                <tr style="border-bottom: 1px solid var(--border-glass);">
+                    <th style="padding: 12px; color: var(--text-secondary);">Source</th>
+                    <th style="padding: 12px; color: var(--text-secondary);">Sentiment Score</th>
+                    <th style="padding: 12px; color: var(--text-secondary);">Trend</th>
+                </tr>
+            </thead>
+            <tbody id="sentiment-table">
+                <!-- Mock Data -->
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+                    <td style="padding: 12px;">X (Twitter)</td>
+                    <td style="padding: 12px; color: #00f5a0;">Bullish (65%)</td>
+                    <td style="padding: 12px;">Trending #Bitcoin</td>
+                </tr>
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+                    <td style="padding: 12px;">Reddit (r/CryptoCurrency)</td>
+                    <td style="padding: 12px; color: #fbbf24;">Neutral (51%)</td>
+                    <td style="padding: 12px;">Mixed Discussions</td>
+                </tr>
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+                    <td style="padding: 12px;">News Outlets</td>
+                    <td style="padding: 12px; color: #00f5a0;">Positive</td>
+                    <td style="padding: 12px;">ETF Inflows</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    async function loadSentiment() {
+        const symbol = document.getElementById('symbol-select').value;
+        const refreshBtn = document.getElementById('refresh-btn');
+        const originalBtnText = refreshBtn.innerHTML;
+
+        refreshBtn.innerHTML = '<span class="spinner" style="width: 15px; height: 15px; border-width: 2px;"></span> Loading...';
+        refreshBtn.disabled = true;
+
+        try {
+            const response = await fetch(`/api/sentiment/${symbol}`);
+            const data = await response.json();
+
+            // Update Fear & Greed Index
+            const fgiValue = data.fgi.value;
+            const fgiLabel = data.fgi.label;
+            const fgiEl = document.getElementById('fgi-value');
+
+            fgiEl.textContent = `${fgiLabel}: ${fgiValue}`;
+
+            // Color logic
+            let color = "#9ca3af"; // Default Neutral
+            if (fgiValue > 75) color = "#00f5a0"; // Extreme Greed
+            else if (fgiValue > 55) color = "#3b82f6"; // Greed
+            else if (fgiValue < 25) color = "#ef4444"; // Extreme Fear
+            else if (fgiValue < 45) color = "#fbbf24"; // Fear
+
+            fgiEl.style.color = color;
+            fgiEl.style.background = `${color}1a`; // 10% opacity hex
+
+            // 1. Gauge Chart
+            const gaugeData = [
+                {
+                    type: "indicator",
+                    mode: "gauge+number",
+                    value: fgiValue,
+                    title: { text: "Market Sentiment", font: { size: 24, color: "#ffffff" } },
+                    gauge: {
+                        axis: { range: [null, 100], tickwidth: 1, tickcolor: "#ffffff" },
+                        bar: { color: color }, // Dynamic color
+                        bgcolor: "white",
+                        borderwidth: 2,
+                        bordercolor: "gray",
+                        steps: [
+                            { range: [0, 25], color: "#ef4444" }, // Extreme Fear
+                            { range: [25, 45], color: "#fbbf24" }, // Fear
+                            { range: [45, 55], color: "#9ca3af" }, // Neutral
+                            { range: [55, 75], color: "#3b82f6" }, // Greed
+                            { range: [75, 100], color: "#00f5a0" } // Extreme Greed
+                        ],
+                    }
+                }
+            ];
+
+            const sH = getChartHeight(320);
+            const layout = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                font: { color: "#ffffff", family: "Inter", size: isMobile() ? 10 : 14 },
+                margin: isMobile() ? { t: 8, r: 10, l: 10, b: 10 } : { t: 12, r: 40, l: 40, b: 20 },
+                autosize: true,
+                height: sH,
+                uirevision: 'true'
+            };
+
+            // Update gauge container height
+            document.getElementById('gauge-chart').style.height = sH + 'px';
+            Plotly.newPlot('gauge-chart', gaugeData, layout, getChartConfig());
+
+            // 2. Social Volume Chart
+            const socialData = [{
+                x: data.social.labels,
+                y: data.social.data,
+                type: 'bar',
+                marker: { color: '#3b82f6' }
+            }];
+
+            const sH2 = getChartHeight(320);
+            const socialLayout = getMobileChartLayout({
+                yaxis: { title: isMobile() ? '' : 'Mentions', gridcolor: 'rgba(255,255,255,0.05)' },
+                height: sH2,
+                uirevision: 'true'
+            });
+
+            document.getElementById('social-chart').style.height = sH2 + 'px';
+            Plotly.newPlot('social-chart', socialData, socialLayout, getChartConfig());
+
+            // 3. Update Source Table
+            const tableBody = document.getElementById('sentiment-table');
+            tableBody.innerHTML = '';
+
+            data.sources.forEach(source => {
+                let scoreColor = '#9ca3af';
+                if (source.score === 'Bullish' || source.score === 'Positive') scoreColor = '#00f5a0';
+                else if (source.score === 'Bearish' || source.score === 'Negative') scoreColor = '#ef4444';
+                else if (source.score === 'Neutral') scoreColor = '#fbbf24';
+
+                const row = `
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+                        <td style="padding: 12px;">${source.name}</td>
+                        <td style="padding: 12px; color: ${scoreColor};">${source.score} (${source.value}%)</td>
+                        <td style="padding: 12px;">${source.trend}</td>
+                    </tr>
+                `;
+                tableBody.insertAdjacentHTML('beforeend', row);
+            });
+
+        } catch (error) {
+            console.error(error);
+            alert('Failed to load sentiment data');
+        } finally {
+            refreshBtn.innerHTML = originalBtnText;
+            refreshBtn.disabled = false;
+        }
+    }
+
+    document.getElementById('refresh-btn').addEventListener('click', loadSentiment);
+    document.getElementById('symbol-select').addEventListener('change', loadSentiment); // Added listener
+
+    // Initial Load
+    loadSentiment();
+</script>
+{% endblock %}

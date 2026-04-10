@@ -1,0 +1,1193 @@
+﻿{% extends "base.html" %}
+
+{% block page_title %}Admin Command Center{% endblock %}
+
+{% block head_styles %}
+<style>
+    /* Admin-specific overrides (on top of shared style.css) */
+    .admin-tabs-nav {
+        display: flex;
+        gap: 0.25rem;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        padding: 0.25rem;
+        margin-bottom: 1.5rem;
+        flex-wrap: wrap;
+    }
+
+    .admin-tab-btn {
+        flex: 1;
+        min-width: 120px;
+        padding: 0.6rem 1.2rem;
+        background: transparent;
+        border: none;
+        border-radius: var(--radius-md);
+        color: var(--text-secondary);
+        font-size: 0.875rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+        white-space: nowrap;
+    }
+
+    .admin-tab-btn:hover {
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text-primary);
+    }
+
+    .admin-tab-btn.active {
+        background: var(--primary);
+        color: #fff;
+    }
+
+    .tab-pane {
+        display: none;
+    }
+
+    .tab-pane.active {
+        display: block;
+    }
+
+    .grid {
+        display: grid;
+        gap: 1.25rem;
+    }
+
+    .grid-cols-2 {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .grid-cols-3 {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .col-span-2 {
+        grid-column: span 2;
+    }
+
+    @media (max-width: 900px) {
+
+        .grid-cols-2,
+        .grid-cols-3 {
+            grid-template-columns: 1fr;
+        }
+
+        .col-span-2 {
+            grid-column: span 1;
+        }
+    }
+
+    @media (max-width: 768px) {
+
+        .admin-tabs-nav {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            padding-bottom: 4px;
+        }
+
+        .admin-tabs-nav::-webkit-scrollbar {
+            display: none;
+        }
+
+        .admin-tab-btn {
+            flex: 0 0 auto;
+            min-width: auto;
+            padding: 0.5rem 0.9rem;
+            font-size: 0.8rem;
+        }
+
+        .admin-card {
+            padding: 1rem;
+        }
+
+        .admin-card-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.6rem;
+        }
+
+        .admin-card-header button,
+        .admin-card-header .btn {
+            width: 100%;
+        }
+
+        td,
+        th {
+            padding: 0.6rem 0.75rem;
+            font-size: 0.8rem;
+        }
+    }
+
+    .admin-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-xl);
+        padding: 1.5rem;
+    }
+
+    .admin-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1.25rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .admin-card-title {
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--text-primary);
+        margin: 0;
+    }
+
+    /* Status badge */
+    .system-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(16, 185, 129, 0.12);
+        color: #10b981;
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        border: 1px solid rgba(16, 185, 129, 0.2);
+    }
+
+    .status-dot {
+        width: 7px;
+        height: 7px;
+        background: #10b981;
+        border-radius: 50%;
+        animation: pulse-green 2s infinite;
+    }
+
+    @keyframes pulse-green {
+
+        0%,
+        100% {
+            opacity: 1;
+        }
+
+        50% {
+            opacity: 0.4;
+        }
+    }
+
+    /* Table */
+    .table-responsive {
+        overflow-x: auto;
+        border-radius: var(--radius-md);
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    th {
+        padding: 0.75rem 1rem;
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-secondary);
+        background: rgba(255, 255, 255, 0.03);
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    td {
+        padding: 0.875rem 1rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        color: var(--text-primary);
+        font-size: 0.875rem;
+    }
+
+    tr:last-child td {
+        border-bottom: none;
+    }
+
+    tr:hover td {
+        background: rgba(255, 255, 255, 0.02);
+    }
+
+    /* Status badges */
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.15rem 0.65rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .bg-success {
+        background: rgba(16, 185, 129, 0.1);
+        color: #10b981;
+    }
+
+    .bg-warning {
+        background: rgba(245, 158, 11, 0.1);
+        color: #f59e0b;
+    }
+
+    .bg-danger {
+        background: rgba(239, 68, 68, 0.1);
+        color: #ef4444;
+    }
+
+    .bg-info {
+        background: rgba(59, 130, 246, 0.1);
+        color: #3b82f6;
+    }
+
+    /* Buttons */
+    .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0.5rem 1rem;
+        border-radius: var(--radius-md);
+        font-size: 0.875rem;
+        font-weight: 500;
+        cursor: pointer;
+        border: none;
+        transition: all 0.2s;
+        text-decoration: none;
+    }
+
+    .btn-primary {
+        background: var(--primary);
+        color: #fff;
+    }
+
+    .btn-primary:hover {
+        background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+        background: rgba(255, 255, 255, 0.07);
+        color: var(--text-primary);
+        border: 1px solid var(--border-color);
+    }
+
+    .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.12);
+    }
+
+    .btn-danger {
+        background: rgba(239, 68, 68, 0.15);
+        color: #ef4444;
+        border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .btn-danger:hover {
+        background: rgba(239, 68, 68, 0.25);
+    }
+
+    .btn-success {
+        background: rgba(16, 185, 129, 0.15);
+        color: #10b981;
+        border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-success:hover {
+        background: rgba(16, 185, 129, 0.25);
+    }
+
+    .btn-sm {
+        padding: 0.3rem 0.75rem;
+        font-size: 0.8rem;
+    }
+
+    /* Form */
+    .form-group {
+        margin-bottom: 1.1rem;
+    }
+
+    .form-label,
+    label {
+        display: block;
+        margin-bottom: 0.4rem;
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--text-secondary);
+    }
+
+    .input-field {
+        width: 100%;
+        padding: 0.6rem 0.9rem;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        color: var(--text-primary);
+        font-size: 0.875rem;
+        transition: border-color 0.2s;
+    }
+
+    .input-field:focus {
+        outline: none;
+        border-color: var(--primary);
+    }
+
+    /* Log box */
+    .log-box {
+        background: #000;
+        color: #d1d5db;
+        font-family: 'JetBrains Mono', monospace;
+        padding: 1rem;
+        border-radius: var(--radius-md);
+        height: 300px;
+        overflow-y: auto;
+        font-size: 0.82rem;
+        border: 1px solid var(--border-color);
+    }
+
+    /* Stats grid */
+    .stats-mini-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .stat-mini-card {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        padding: 1.1rem;
+    }
+
+    .stat-mini-val {
+        font-size: 1.6rem;
+        font-weight: 700;
+        color: #fff;
+    }
+
+    .stat-mini-label {
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+        margin-top: 4px;
+    }
+
+    /* Modal */
+    .modal {
+        display: none;
+        position: fixed;
+        z-index: 2000;
+        inset: 0;
+        background: rgba(9, 9, 11, 0.75);
+        backdrop-filter: blur(8px);
+        align-items: center;
+        justify-content: center;
+    }
+
+    .modal.open {
+        display: flex;
+    }
+
+    .modal-box {
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-xl);
+        max-width: 500px;
+        width: 90%;
+        padding: 2rem;
+        animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+
+    @keyframes slideUp {
+        from {
+            opacity: 0;
+            transform: translateY(16px) scale(0.97);
+        }
+
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1.25rem;
+        padding-bottom: 0.75rem;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .modal-close {
+        background: none;
+        border: none;
+        color: var(--text-secondary);
+        font-size: 1.4rem;
+        cursor: pointer;
+        line-height: 1;
+    }
+
+    .modal-close:hover {
+        color: #fff;
+    }
+
+    /* Crypto card */
+    .crypto-asset-card {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        padding: 0.9rem 1rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        transition: border-color 0.2s;
+    }
+
+    /* Flash toasts */
+    .flash-messages {
+        position: fixed;
+        top: 1.5rem;
+        right: 1.5rem;
+        z-index: 9999;
+        pointer-events: none;
+    }
+
+    .flash-message {
+        background: var(--bg-card);
+        border-left: 4px solid var(--primary);
+        padding: 0.9rem 1.25rem;
+        margin-bottom: 0.5rem;
+        border-radius: var(--radius-md);
+        color: #fff;
+        font-size: 0.875rem;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+        animation: slideInRight 0.3s ease-out;
+        pointer-events: all;
+    }
+
+    .flash-success {
+        border-color: #10b981;
+    }
+
+    .flash-error {
+        border-color: #ef4444;
+    }
+
+    @keyframes slideInRight {
+        from {
+            transform: translateX(120%);
+            opacity: 0;
+        }
+
+        to {
+            transform: none;
+            opacity: 1;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Flash Messages -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+<div class="flash-messages">
+    {% for category, message in messages %}
+    <div class="flash-message flash-{{ category }}">{{ message }}</div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+<!-- Status Badge -->
+<div style="margin-bottom:1.25rem;">
+    <span class="system-status">
+        <span class="status-dot"></span> Operational
+    </span>
+</div>
+
+<!-- Navigation Tabs -->
+<div class="admin-tabs-nav">
+    <button class="admin-tab-btn active" onclick="openTab(event,'tab-users')">👥 User Management</button>
+    <button class="admin-tab-btn" onclick="openTab(event,'tab-data')">🗄️ Data Sources</button>
+    <button class="admin-tab-btn" onclick="openTab(event,'tab-models')">🤖 AI Models</button>
+    <button class="admin-tab-btn" onclick="openTab(event,'tab-system')">⚙️ System Monitor</button>
+    <button class="admin-tab-btn" onclick="openTab(event,'tab-settings')">🔧 Settings</button>
+</div>
+
+<!-- TAB 1: User Management -->
+<div id="tab-users" class="tab-pane active">
+    <div class="admin-card">
+        <div class="admin-card-header">
+            <h2 class="admin-card-title">👥 User Directory</h2>
+            <button onclick="openModal('addUserModal')" class="btn btn-primary btn-sm">+ Add User</button>
+        </div>
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Last Activity</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in users %}
+                    <tr>
+                        <td>
+                            <div style="font-weight:600;">{{ user.username }}</div>
+                            <div style="font-size:0.8rem; color:var(--text-secondary);">{{ user.email or 'No email' }}
+                            </div>
+                        </td>
+                        <td><span class="status-badge bg-info">{{ user.role|default('User')|upper }}</span></td>
+                        <td>
+                            {% if user.is_blocked %}
+                            <span class="status-badge bg-danger">BLOCKED</span>
+                            {% else %}
+                            <span class="status-badge bg-success">ACTIVE</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ user.last_activity.strftime('%Y-%m-%d %H:%M') if user.last_activity else 'Never' }}</td>
+                        <td>
+                            <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                                {% if user.id != current_user.id %}
+                                <form method="POST" action="{{ url_for('block_user', id=user.id) }}">
+                                    <button type="submit"
+                                        class="btn {{ 'btn-success' if user.is_blocked else 'btn-danger' }} btn-sm">
+                                        {{ 'Unblock' if user.is_blocked else 'Block' }}
+                                    </button>
+                                </form>
+                                {% endif %}
+                                <button class="btn btn-secondary btn-sm" data-userid="{{ user.id }}"
+                                    onclick="viewUserActivity(this.dataset.userid)">Logs</button>
+                                <button class="btn btn-secondary btn-sm" data-id="{{ user.id }}"
+                                    data-username="{{ user.username }}" data-email="{{ user.email or '' }}"
+                                    data-phone="{{ user.phone or '' }}"
+                                    data-isadmin="{{ 'true' if user.is_admin else 'false' }}"
+                                    onclick="openEditUserModal(this.dataset.id, this.dataset.username, this.dataset.email, this.dataset.phone, this.dataset.isadmin === 'true')">Edit</button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- TAB 2: Data Sources -->
+<div id="tab-data" class="tab-pane">
+    <div class="grid grid-cols-2">
+        <div class="admin-card">
+            <div class="admin-card-header">
+                <h2 class="admin-card-title">🔌 API Connectors</h2>
+                <button onclick="cleanData()" class="btn btn-danger btn-sm" style="margin-left: 0.5rem;">🧹 Clean
+                    Data</button>
+                <button onclick="openModal('addSourceModal')" class="btn btn-primary btn-sm">+ Add Connection</button>
+            </div>
+            <div id="data-sources-list" style="color:var(--text-secondary); font-size:0.875rem;">Loading sources...
+            </div>
+        </div>
+
+        <div class="admin-card">
+            <div class="admin-card-header">
+                <h2 class="admin-card-title">🚨 Recent API Errors</h2>
+                <button onclick="loadApiErrors(event)" class="btn btn-secondary btn-sm">↻ Refresh</button>
+            </div>
+            <div id="api-errors-list" class="log-box" style="height:220px;">Loading errors...</div>
+        </div>
+
+        <!-- Cryptocurrency Assets -->
+        <div class="admin-card col-span-2">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <h2 class="admin-card-title">₿ Cryptocurrency Assets</h2>
+                    <label
+                        style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.82rem; color:var(--text-secondary); margin:0; font-weight:500;">
+                        <input type="checkbox" id="select-all-crypto" style="width:1rem; height:1rem; cursor:pointer;"
+                            onchange="toggleSelectAll(this)">
+                        Select All
+                    </label>
+                </div>
+                <button onclick="deleteSelectedCryptos()" class="btn btn-danger btn-sm" id="delete-selected-btn"
+                    style="display:none;">
+                    🗑 Delete Selected
+                </button>
+            </div>
+            <form method="POST" action="{{ url_for('add_crypto') }}"
+                style="display:flex; gap:0.75rem; margin-bottom:1.25rem; flex-wrap:wrap;">
+                <input type="text" name="symbol" placeholder="Symbol (e.g. BTC-USD)" class="input-field"
+                    style="max-width:200px;" required>
+                <input type="text" name="name" placeholder="Name (e.g. Bitcoin)" class="input-field"
+                    style="max-width:200px;">
+                <button type="submit" class="btn btn-primary">Add Asset</button>
+            </form>
+            <div class="grid grid-cols-3">
+                {% for crypto in cryptos %}
+                <div id="crypto-card-{{ crypto.id }}" class="crypto-asset-card">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <input type="checkbox" class="crypto-checkbox" data-id="{{ crypto.id }}"
+                            style="width:1rem; height:1rem; cursor:pointer; accent-color:var(--primary);"
+                            onchange="onCryptoCheck()">
+                        <div>
+                            <div style="font-weight:600;">{{ crypto.symbol }}</div>
+                            <div style="font-size:0.8rem; color:var(--text-secondary);">{{ crypto.name or 'Crypto' }}
+                            </div>
+                        </div>
+                    </div>
+                    <form method="POST" action="{{ url_for('delete_crypto', id=crypto.id) }}"
+                        data-symbol="{{ crypto.symbol }}"
+                        onsubmit="return confirm('Remove ' + this.dataset.symbol + '?')">
+                        <button type="submit" class="btn btn-danger btn-sm">×</button>
+                    </form>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- TAB 3: AI Models -->
+<div id="tab-models" class="tab-pane">
+    <div class="grid grid-cols-2">
+        <div class="admin-card">
+            <div class="admin-card-header">
+                <h2 class="admin-card-title">📊 Model Performance</h2>
+            </div>
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Model</th>
+                            <th>RMSE</th>
+                            <th>MAE</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="model-perf-body">
+                        <tr>
+                            <td colspan="5" style="color:var(--text-secondary);">Loading metrics...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="admin-card">
+            <div class="admin-card-header">
+                <h2 class="admin-card-title">⚙️ Model Configuration</h2>
+                <button onclick="openModal('addModelModal')" class="btn btn-primary btn-sm">+ Register Model</button>
+            </div>
+            <div id="model-config-list" style="color:var(--text-secondary); font-size:0.875rem;">Loading models...</div>
+        </div>
+    </div>
+</div>
+
+<!-- TAB 4: System Monitor -->
+<div id="tab-system" class="tab-pane">
+    <div class="stats-mini-grid">
+        <div class="stat-mini-card">
+            <div class="stat-mini-val" id="sys-cpu">--%</div>
+            <div class="stat-mini-label">CPU Load</div>
+        </div>
+        <div class="stat-mini-card">
+            <div class="stat-mini-val" id="sys-ram">--%</div>
+            <div class="stat-mini-label">RAM Usage</div>
+        </div>
+        <div class="stat-mini-card">
+            <div class="stat-mini-val" id="sys-disk">--%</div>
+            <div class="stat-mini-label">Disk Space</div>
+        </div>
+    </div>
+    <div class="grid grid-cols-2">
+        <div class="admin-card">
+            <div class="admin-card-header">
+                <h2 class="admin-card-title">📋 System Logs</h2>
+                <button onclick="loadSystemLogs()" class="btn btn-secondary btn-sm">↻ Refresh</button>
+            </div>
+            <div class="log-box" id="sys-logs">Loading system logs...</div>
+        </div>
+        <div class="admin-card">
+            <div class="admin-card-header">
+                <h2 class="admin-card-title">💾 Backup & Recovery</h2>
+            </div>
+            <div
+                style="background:rgba(255,255,255,0.03); padding:1rem; border-radius:var(--radius-md); margin-bottom:1rem; border:1px solid var(--border-color);">
+                <div style="margin-bottom:0.5rem; font-size:0.875rem;">Last Backup: <span id="last-backup"
+                        style="color:var(--success); font-weight:600;">Never</span></div>
+                <div style="font-size:0.875rem;">Next Backup: <span id="next-backup"
+                        style="color:var(--info); font-weight:600;">Not Scheduled</span></div>
+            </div>
+            <form method="POST" action="/admin/backup/schedule">
+                <div class="form-group">
+                    <label class="form-label">Frequency</label>
+                    <select name="frequency" class="input-field">
+                        <option value="daily">Daily</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Update Schedule</button>
+            </form>
+            <a href="{{ url_for('backup_db') }}" class="btn btn-secondary"
+                style="display:block; text-align:center; margin-top:0.75rem;">Download Immediate Backup</a>
+        </div>
+    </div>
+</div>
+
+<!-- TAB 5: Settings -->
+<div id="tab-settings" class="tab-pane">
+    <div class="grid grid-cols-2">
+        <div class="admin-card col-span-2">
+            <div class="admin-card-header">
+                <h2 class="admin-card-title">🔧 System Configuration</h2>
+            </div>
+            <form method="POST" action="{{ url_for('update_settings') }}">
+                <input type="hidden" name="form_type" value="global_config">
+                <div class="grid grid-cols-2">
+                    <div class="form-group">
+                        <label>CoinGecko API Key</label>
+                        <input type="password" name="coingecko_api_key" value="{{ settings.coingecko_api_key or '' }}"
+                            class="input-field" placeholder="Enter key...">
+                    </div>
+                    <div class="form-group">
+                        <label>News API Key</label>
+                        <input type="password" name="news_api_key" value="{{ settings.news_api_key or '' }}"
+                            class="input-field" placeholder="Enter key...">
+                    </div>
+                </div>
+                <h3
+                    style="margin:1.25rem 0 1rem; font-size:0.95rem; color:var(--text-primary); border-bottom:1px solid var(--border-color); padding-bottom:0.5rem;">
+                    📱 Twilio / SMS Configuration
+                </h3>
+                <div class="grid grid-cols-2">
+                    <div class="form-group">
+                        <label>Account SID</label>
+                        <input type="password" name="twilio_account_sid" value="{{ settings.twilio_account_sid or '' }}"
+                            class="input-field" placeholder="AC...">
+                    </div>
+                    <div class="form-group">
+                        <label>Auth Token</label>
+                        <input type="password" name="twilio_auth_token" value="{{ settings.twilio_auth_token or '' }}"
+                            class="input-field" placeholder="Auth Token...">
+                    </div>
+                    <div class="form-group">
+                        <label>Twilio Phone Number</label>
+                        <input type="text" name="twilio_phone_number" value="{{ settings.twilio_phone_number or '' }}"
+                            class="input-field" placeholder="+1234567890">
+                    </div>
+                </div>
+                <h3
+                    style="margin:1.25rem 0 1rem; font-size:0.95rem; color:var(--text-primary); border-bottom:1px solid var(--border-color); padding-bottom:0.5rem;">
+                    🗃️ Data Processing
+                </h3>
+                <div class="grid grid-cols-2">
+                    <div class="form-group">
+                        <label>Data Preprocessing Strategy</label>
+                        <select name="missing_value_strategy" class="input-field">
+                            <option value="forward_fill">Forward Fill (Recommended)</option>
+                            <option value="mean">Mean Imputation</option>
+                            <option value="drop">Drop Missing Rows</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Outlier Detection</label>
+                        <select name="outlier_detection" class="input-field">
+                            <option value="iqr">IQR Method</option>
+                            <option value="zscore">Z-Score</option>
+                            <option value="isolation_forest">Isolation Forest</option>
+                        </select>
+                    </div>
+                </div>
+                <div
+                    style="background:rgba(255,255,255,0.02); padding:1rem; border-radius:var(--radius-md); border:1px solid var(--border-color); margin-bottom:1rem;">
+                    <div style="display:flex; gap:0.75rem; margin-bottom:0.75rem; align-items:center;">
+                        <input type="checkbox" name="maintenance_mode" id="admin-maint" {% if settings.maintenance_mode
+                            %}checked{% endif %} style="width:1.1rem; height:1.1rem;">
+                        <label for="admin-maint" style="margin:0; cursor:pointer;">Enable Maintenance Mode</label>
+                    </div>
+                    <div style="display:flex; gap:0.75rem; align-items:center;">
+                        <input type="checkbox" name="enable_2fa" id="admin-2fa" {% if settings.enable_2fa %}checked{%
+                            endif %} style="width:1.1rem; height:1.1rem;">
+                        <label for="admin-2fa" style="margin:0; cursor:pointer;">Enforce Admin 2FA</label>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary">💾 Save Configuration</button>
+            </form>
+        </div>
+
+        <div class="admin-card col-span-2">
+            <div class="admin-card-header">
+                <h2 class="admin-card-title">📤 Data Export</h2>
+            </div>
+            <a href="{{ url_for('export_csv') }}" class="btn btn-primary">Export All Data (CSV)</a>
+        </div>
+    </div>
+</div>
+
+<!-- ===== MODALS ===== -->
+
+<!-- Add User Modal -->
+<div id="addUserModal" class="modal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h2 style="margin:0; font-size:1.1rem;">Add User</h2>
+            <button class="modal-close" onclick="closeModal('addUserModal')">&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('add_user') }}">
+            <div class="form-group"><label>Username</label><input type="text" name="username" class="input-field"
+                    required></div>
+            <div class="form-group"><label>Password</label><input type="password" name="password" class="input-field"
+                    required></div>
+            <div class="form-group">
+                <label>Role</label>
+                <select name="role" class="input-field">
+                    <option value="user">User</option>
+                    <option value="analyst">Analyst</option>
+                    <option value="admin">Admin</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%; margin-top:0.5rem;">Create User</button>
+        </form>
+    </div>
+</div>
+
+<!-- Edit User Modal -->
+<div id="editUserModal" class="modal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h2 style="margin:0; font-size:1.1rem;">Edit User</h2>
+            <button class="modal-close" onclick="closeModal('editUserModal')">&times;</button>
+        </div>
+        <form id="editUserForm" method="POST" action="">
+            <div class="form-group"><label>Username</label><input type="text" name="username" id="edit-username"
+                    class="input-field" required></div>
+            <div class="form-group"><label>Password <span style="color:var(--text-muted); font-weight:400;">(leave blank
+                        to keep)</span></label><input type="password" name="password" class="input-field"></div>
+            <div class="form-group"><label>Email</label><input type="email" name="email" id="edit-email"
+                    class="input-field"></div>
+            <div class="form-group"><label>Phone</label><input type="text" name="phone" id="edit-phone"
+                    class="input-field"></div>
+            <div class="form-group"
+                style="background:rgba(255,255,255,0.02); padding:0.75rem; border-radius:var(--radius-md); border:1px solid var(--border-color);">
+                <div style="display:flex; gap:0.75rem; align-items:center;">
+                    <input type="checkbox" name="is_admin" id="edit-is-admin" style="width:1.1rem; height:1.1rem;">
+                    <label for="edit-is-admin" style="margin:0; cursor:pointer;">Is Admin</label>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%; margin-top:0.5rem;">Update User</button>
+        </form>
+    </div>
+</div>
+
+<!-- Activity Log Modal -->
+<div id="activityModal" class="modal">
+    <div class="modal-box" style="max-width:640px;">
+        <div class="modal-header">
+            <h2 style="margin:0; font-size:1.1rem;">User Activity Log</h2>
+            <button class="modal-close" onclick="closeModal('activityModal')">&times;</button>
+        </div>
+        <div id="activity-log-content" class="log-box" style="height:360px; background:#0f172a;">Loading...</div>
+    </div>
+</div>
+
+<!-- Add Data Source Modal -->
+<div id="addSourceModal" class="modal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h2 style="margin:0; font-size:1.1rem;">Add Data Source</h2>
+            <button class="modal-close" onclick="closeModal('addSourceModal')">&times;</button>
+        </div>
+        <form method="POST" action="/admin/data-source/add">
+            <div class="form-group"><label>API Name</label><input type="text" name="name" class="input-field"
+                    placeholder="e.g. CoinGecko Pro" required></div>
+            <div class="form-group">
+                <label>API Type</label>
+                <select name="api_type" class="input-field">
+                    <option value="coingecko">CoinGecko</option>
+                    <option value="binance">Binance</option>
+                    <option value="newsapi">NewsAPI</option>
+                    <option value="yahoo">Yahoo Finance</option>
+                </select>
+            </div>
+            <div class="form-group"><label>API Key (Optional)</label><input type="password" name="api_key"
+                    class="input-field"></div>
+            <div class="form-group"><label>API Secret (Optional)</label><input type="password" name="api_secret"
+                    class="input-field"></div>
+            <div class="form-group"><label>Update Frequency (seconds)</label><input type="number"
+                    name="update_frequency" class="input-field" value="3600"></div>
+            <button type="submit" class="btn btn-primary" style="width:100%; margin-top:0.5rem;">Add Connection</button>
+        </form>
+    </div>
+</div>
+
+<!-- Add Model Modal -->
+<div id="addModelModal" class="modal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h2 style="margin:0; font-size:1.1rem;">Register AI Model</h2>
+            <button class="modal-close" onclick="closeModal('addModelModal')">&times;</button>
+        </div>
+        <form method="POST" action="/admin/model/add">
+            <div class="form-group"><label>Model Name</label><input type="text" name="model_name" class="input-field"
+                    placeholder="e.g. BTC-Transformer-V1" required></div>
+            <div class="form-group">
+                <label>Architecture</label>
+                <select name="model_type" class="input-field">
+                    <option value="ARIMA">ARIMA (Time Series)</option>
+                    <option value="LSTM">LSTM (Neural Network)</option>
+                    <option value="Prophet">Prophet (Facebook)</option>
+                    <option value="Transformer">Transformer (Attention)</option>
+                    <option value="XGBoost">XGBoost (Gradient Boost)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Hyperparameters (JSON)</label>
+                <textarea name="hyperparameters" class="input-field"
+                    style="height:90px; font-family:monospace;">{"epochs": 100, "batch_size": 32, "learning_rate": 0.001}</textarea>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%; margin-top:0.5rem;">Register Model</button>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // ---- Tab Switching ----
+    function openTab(evt, tabName) {
+        document.querySelectorAll('.tab-pane').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.admin-tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(tabName).classList.add('active');
+        evt.currentTarget.classList.add('active');
+        if (tabName === 'tab-data') { loadDataSources(); loadApiErrors(); }
+        if (tabName === 'tab-models') { loadModelPerformance(); loadModelConfig(); }
+        if (tabName === 'tab-system') { updateSystemStats(); loadSystemLogs(); loadBackupStatus(); }
+    }
+
+    // ---- Modal Helpers ----
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    // Close on backdrop click
+    document.querySelectorAll('.modal').forEach(m => {
+        m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); });
+    });
+
+    // ---- Data Sources ----
+    function loadDataSources() {
+        fetch('/admin/data-source/list')
+            .then(r => r.json())
+            .then(data => {
+                const html = data.sources.map(s => `
+                    <div style="background:rgba(255,255,255,0.03); padding:0.9rem 1rem; border-radius:var(--radius-md); margin-bottom:0.75rem; display:flex; justify-content:space-between; align-items:center; border:1px solid var(--border-color);">
+                        <div>
+                            <div style="font-weight:600; font-size:0.875rem;">${s.name} <span style="color:var(--text-muted);">(${s.api_type})</span></div>
+                            <div style="font-size:0.8rem; color:${s.is_active ? 'var(--success)' : 'var(--text-secondary)'};">${s.is_active ? '● Active' : '○ Inactive'}</div>
+                        </div>
+                        <form method="POST" action="/admin/data-source/toggle/${s.id}">
+                            <button class="btn ${s.is_active ? 'btn-danger' : 'btn-success'} btn-sm">${s.is_active ? 'Disable' : 'Enable'}</button>
+                        </form>
+                    </div>
+                `).join('');
+                document.getElementById('data-sources-list').innerHTML = html || '<div style="color:var(--text-secondary); font-size:0.875rem;">No sources configured.</div>';
+            }).catch(() => {
+                document.getElementById('data-sources-list').innerHTML = '<div style="color:var(--text-secondary); font-size:0.875rem;">No sources configured.</div>';
+            });
+    }
+
+    function loadApiErrors(event) {
+        const btn = event ? event.target : null;
+        if (btn) { btn.textContent = 'Refreshing...'; btn.disabled = true; }
+        fetch('/admin/data-source/errors')
+            .then(r => r.json())
+            .then(data => {
+                const html = data.errors.map(e => `[${new Date(e.timestamp).toLocaleString()}] [${e.source}] ${e.message}`).join('\n');
+                document.getElementById('api-errors-list').innerText = html || 'No recent errors found as of ' + new Date().toLocaleTimeString();
+            })
+            .catch(err => { document.getElementById('api-errors-list').innerText = 'Error: ' + err; })
+            .finally(() => { if (btn) { btn.textContent = '↻ Refresh'; btn.disabled = false; } });
+    }
+
+    // ---- Models ----
+    function loadModelPerformance() {
+        fetch('/admin/model/performance')
+            .then(r => r.json())
+            .then(data => {
+                const html = data.performance.map(p => `
+                    <tr>
+                        <td><b>${p.model}</b> <span style="font-size:0.8rem; color:var(--text-secondary)">(${p.symbol})</span></td>
+                        <td>${p.rmse ? p.rmse.toFixed(4) : 'N/A'}</td>
+                        <td>${p.mae ? p.mae.toFixed(4) : 'N/A'}</td>
+                        <td><span class="status-badge bg-success">TRAINED</span></td>
+                        <td>
+                            <form method="POST" action="/admin/model/retrain" style="display:inline;">
+                                <input type="hidden" name="model_name" value="${p.model}">
+                                <input type="hidden" name="symbol" value="${p.symbol}">
+                                <button class="btn btn-secondary btn-sm">Retrain</button>
+                            </form>
+                        </td>
+                    </tr>
+                `).join('');
+                document.getElementById('model-perf-body').innerHTML = html || '<tr><td colspan="5" style="color:var(--text-secondary)">No metrics available.</td></tr>';
+            }).catch(() => {
+                document.getElementById('model-perf-body').innerHTML = '<tr><td colspan="5" style="color:var(--text-secondary)">Failed to load.</td></tr>';
+            });
+    }
+
+    function loadModelConfig() {
+        fetch('/admin/model/list')
+            .then(r => r.json())
+            .then(data => {
+                const html = data.models.map(m => `
+                    <div style="background:rgba(255,255,255,0.03); padding:0.9rem 1rem; border-radius:var(--radius-md); margin-bottom:0.75rem; display:flex; justify-content:space-between; align-items:center; border:1px solid var(--border-color);">
+                        <div>
+                            <div style="font-weight:600; font-size:0.875rem;">${m.name}</div>
+                            <div style="font-size:0.8rem; color:var(--text-secondary);">${m.model_type}</div>
+                        </div>
+                        <span class="status-badge bg-info">${m.status || 'Ready'}</span>
+                    </div>
+                `).join('');
+                document.getElementById('model-config-list').innerHTML = html || '<div style="color:var(--text-secondary); font-size:0.875rem;">No models registered.</div>';
+            }).catch(() => {
+                document.getElementById('model-config-list').innerHTML = '<div style="color:var(--text-secondary); font-size:0.875rem;">No models registered.</div>';
+            });
+    }
+
+    // ---- System Stats ----
+    function updateSystemStats() {
+        fetch('/admin/system/stats')
+            .then(r => r.json())
+            .then(d => {
+                document.getElementById('sys-cpu').textContent = (d.cpu_percent ?? '--') + '%';
+                document.getElementById('sys-ram').textContent = (d.ram_percent ?? '--') + '%';
+                document.getElementById('sys-disk').textContent = (d.disk_percent ?? '--') + '%';
+            }).catch(() => { });
+    }
+
+    function loadSystemLogs() {
+        fetch('/admin/system/logs')
+            .then(r => r.json())
+            .then(d => { document.getElementById('sys-logs').innerText = d.logs || 'No logs available.'; })
+            .catch(() => { document.getElementById('sys-logs').innerText = 'Failed to load logs.'; });
+    }
+
+    function loadBackupStatus() {
+        fetch('/admin/backup/status')
+            .then(r => r.json())
+            .then(d => {
+                document.getElementById('last-backup').textContent = d.last_backup || 'Never';
+                document.getElementById('next-backup').textContent = d.next_backup || 'Not Scheduled';
+            }).catch(() => { });
+    }
+
+    // ---- User Modals ----
+    function viewUserActivity(id) {
+        openModal('activityModal');
+        document.getElementById('activity-log-content').innerText = 'Loading...';
+        fetch('/admin/user/' + id + '/activity')
+            .then(r => r.json())
+            .then(d => {
+                const lines = d.activities.map(a => `[${new Date(a.timestamp).toLocaleString()}] ${a.action}`).join('\n');
+                document.getElementById('activity-log-content').innerText = lines || 'No activity found.';
+            }).catch(() => { document.getElementById('activity-log-content').innerText = 'Failed to load activity.'; });
+    }
+
+    function openAddUserModal() { openModal('addUserModal'); }
+
+    function openEditUserModal(id, username, email, phone, isAdmin) {
+        openModal('editUserModal');
+        document.getElementById('editUserForm').action = '/admin/edit_user/' + id;
+        document.getElementById('edit-username').value = username;
+        document.getElementById('edit-email').value = email;
+        document.getElementById('edit-phone').value = phone;
+        document.getElementById('edit-is-admin').checked = isAdmin;
+    }
+
+    // ---- Crypto Select/Delete ----
+    function toggleSelectAll(masterCb) {
+        document.querySelectorAll('.crypto-checkbox').forEach(cb => {
+            cb.checked = masterCb.checked;
+            const card = document.getElementById('crypto-card-' + cb.dataset.id);
+            if (card) card.style.borderColor = masterCb.checked ? 'var(--primary)' : 'var(--border-color)';
+        });
+        onCryptoCheck();
+    }
+
+    function onCryptoCheck() {
+        const boxes = document.querySelectorAll('.crypto-checkbox');
+        const checked = document.querySelectorAll('.crypto-checkbox:checked');
+        const deleteBtn = document.getElementById('delete-selected-btn');
+        const masterCb = document.getElementById('select-all-crypto');
+        boxes.forEach(cb => {
+            const card = document.getElementById('crypto-card-' + cb.dataset.id);
+            if (card) card.style.borderColor = cb.checked ? 'var(--primary)' : 'var(--border-color)';
+        });
+        deleteBtn.style.display = checked.length > 0 ? 'inline-flex' : 'none';
+        deleteBtn.textContent = `🗑 Delete Selected (${checked.length})`;
+        masterCb.indeterminate = checked.length > 0 && checked.length < boxes.length;
+        masterCb.checked = checked.length === boxes.length && boxes.length > 0;
+    }
+
+    async function deleteSelectedCryptos() {
+        const checked = document.querySelectorAll('.crypto-checkbox:checked');
+        if (!checked.length) return;
+        const ids = Array.from(checked).map(cb => cb.dataset.id);
+        if (!confirm(`Delete ${ids.length} asset(s)?`)) return;
+        try {
+            const res = await fetch('/admin/delete/crypto/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+            const data = await res.json();
+            if (data.deleted > 0) {
+                ids.forEach(id => document.getElementById('crypto-card-' + id)?.remove());
+                document.getElementById('delete-selected-btn').style.display = 'none';
+                document.getElementById('select-all-crypto').checked = false;
+            }
+            alert(data.message);
+        } catch (e) { alert('Error: ' + e.message); }
+    }
+
+    async function cleanData() {
+        if (!confirm('Area you sure you want to clean data?\n\nThis will DELETE all old CSV files and keep only the latest one for each cryptocurrency.\n\nThis action cannot be undone.')) return;
+
+        try {
+            const btn = document.querySelector('button[onclick="cleanData()"]');
+            const originalText = btn.textContent;
+            btn.textContent = 'Cleaning...';
+            btn.disabled = true;
+
+            const res = await fetch('/admin/data/clean', { method: 'POST' });
+            const data = await res.json();
+
+            if (res.ok && data.success) {
+                alert(data.message);
+                // Optionally reload to refresh any file lists if we had them
+            } else {
+                alert('Error: ' + (data.error || 'Unknown error'));
+            }
+
+            btn.textContent = originalText;
+            btn.disabled = false;
+
+        } catch (e) {
+            alert('Request failed: ' + e.message);
+        }
+    }
+
+    // Auto-dismiss flash messages
+    setTimeout(() => {
+        document.querySelectorAll('.flash-message').forEach(el => el.style.opacity = '0');
+    }, 4000);
+
+    // Initial load
+    updateSystemStats();
+</script>
+{% endblock %}

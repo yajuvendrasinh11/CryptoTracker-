@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+
+{% block page_title %}Price Forecasting{% endblock %}
+
+{% block content %}
+<div class="controls-card">
+    <div class="control-group">
+        <label for="symbol-select">Cryptocurrency</label>
+        <select id="symbol-select" class="select-input">
+            {% for symbol in symbols %}
+            <option value="{{ symbol }}" {% if symbol==default_symbol %}selected{% endif %}>
+                {{ symbol }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+    <button id="refresh-btn" class="btn-primary" style="margin-left: auto;">
+        <span class="btn-icon">&#x21BB;</span> Update All Forecasts
+    </button>
+</div>
+
+<!-- All 3 Model Cards -->
+<div
+    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; margin-bottom: 32px;">
+
+    <!-- ARIMA Card -->
+    <div class="stat-card" style="padding: 24px; border-color: rgba(59,130,246,0.3);">
+        <div
+            style="display:flex; align-items:center; gap:10px; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid var(--border-glass);">
+            <span style="font-size:1.5rem;">📉</span>
+            <div>
+                <h3 style="margin:0; font-size:1.1rem; color:#3b82f6;">ARIMA Model</h3>
+                <p style="margin:0; font-size:0.75rem; color:var(--text-secondary);">Statistical Trend Extrapolation</p>
+            </div>
+        </div>
+        <div id="arima-chart" style="height:260px; width:100%;"></div>
+        <div id="arima-insight"
+            style="margin-top:12px; font-size:0.85rem; color:var(--text-secondary); background:rgba(59,130,246,0.08); padding:10px; border-radius:8px; border-left:3px solid #3b82f6;">
+            Loading ARIMA prediction...
+        </div>
+        <div style="margin-top:12px; overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
+                <thead>
+                    <tr style="border-bottom:1px solid var(--border-glass);">
+                        <th style="padding:6px 8px; color:var(--text-secondary); text-align:left;">Date</th>
+                        <th style="padding:6px 8px; color:var(--text-secondary); text-align:left;">Price</th>
+                        <th style="padding:6px 8px; color:var(--text-secondary); text-align:left;">Move</th>
+                    </tr>
+                </thead>
+                <tbody id="arima-table"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- LSTM Card -->
+    <div class="stat-card" style="padding: 24px; border-color: rgba(168,85,247,0.3);">
+        <div
+            style="display:flex; align-items:center; gap:10px; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid var(--border-glass);">
+            <span style="font-size:1.5rem;">🧠</span>
+            <div>
+                <h3 style="margin:0; font-size:1.1rem; color:#a855f7;">LSTM Model</h3>
+                <p style="margin:0; font-size:0.75rem; color:var(--text-secondary);">Deep Learning Neural Network</p>
+            </div>
+        </div>
+        <div id="lstm-chart" style="height:260px; width:100%;"></div>
+        <div id="lstm-insight"
+            style="margin-top:12px; font-size:0.85rem; color:var(--text-secondary); background:rgba(168,85,247,0.08); padding:10px; border-radius:8px; border-left:3px solid #a855f7;">
+            Loading LSTM prediction...
+        </div>
+        <div style="margin-top:12px; overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
+                <thead>
+                    <tr style="border-bottom:1px solid var(--border-glass);">
+                        <th style="padding:6px 8px; color:var(--text-secondary); text-align:left;">Date</th>
+                        <th style="padding:6px 8px; color:var(--text-secondary); text-align:left;">Price</th>
+                        <th style="padding:6px 8px; color:var(--text-secondary); text-align:left;">Move</th>
+                    </tr>
+                </thead>
+                <tbody id="lstm-table"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Prophet Card -->
+    <div class="stat-card" style="padding: 24px; border-color: rgba(0,245,160,0.3);">
+        <div
+            style="display:flex; align-items:center; gap:10px; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid var(--border-glass);">
+            <span style="font-size:1.5rem;">📅</span>
+            <div>
+                <h3 style="margin:0; font-size:1.1rem; color:#00f5a0;">Prophet Model</h3>
+                <p style="margin:0; font-size:0.75rem; color:var(--text-secondary);">Seasonal Pattern Detection</p>
+            </div>
+        </div>
+        <div id="prophet-chart" style="height:260px; width:100%;"></div>
+        <div id="prophet-insight"
+            style="margin-top:12px; font-size:0.85rem; color:var(--text-secondary); background:rgba(0,245,160,0.08); padding:10px; border-radius:8px; border-left:3px solid #00f5a0;">
+            Loading Prophet prediction...
+        </div>
+        <div style="margin-top:12px; overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
+                <thead>
+                    <tr style="border-bottom:1px solid var(--border-glass);">
+                        <th style="padding:6px 8px; color:var(--text-secondary); text-align:left;">Date</th>
+                        <th style="padding:6px 8px; color:var(--text-secondary); text-align:left;">Price</th>
+                        <th style="padding:6px 8px; color:var(--text-secondary); text-align:left;">Move</th>
+                    </tr>
+                </thead>
+                <tbody id="prophet-table"></tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- Disclaimer -->
+<div
+    style="font-size:0.82rem; color:var(--text-secondary); text-align:center; background:rgba(255,255,255,0.03); padding:12px; border-radius:8px; margin-bottom:32px;">
+    <strong>⚠️ Disclaimer:</strong> These forecasts are estimates based on recent trends and do NOT guarantee future
+    prices. Investing in crypto is risky.
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const MODELS = [
+        { name: 'ARIMA', color: '#3b82f6', chartId: 'arima-chart', insightId: 'arima-insight', tableId: 'arima-table' },
+        { name: 'LSTM', color: '#a855f7', chartId: 'lstm-chart', insightId: 'lstm-insight', tableId: 'lstm-table' },
+        { name: 'Prophet', color: '#00f5a0', chartId: 'prophet-chart', insightId: 'prophet-insight', tableId: 'prophet-table' }
+    ];
+
+    async function loadModelForecast(symbol, histData, model) {
+        const chartContainer = document.getElementById(model.chartId);
+        const insightEl = document.getElementById(model.insightId);
+        const tableBody = document.getElementById(model.tableId);
+
+        try {
+            const predResponse = await fetch(`/api/predict/${symbol}?model=${model.name}`);
+            const predData = await predResponse.json();
+
+            const histChart = JSON.parse(histData.chart);
+            const chartTrace = histChart.data[0];
+            // Handle both candlestick format (.close) and line format (.y)
+            const histY = chartTrace.close || chartTrace.y || [];
+            const historicalTrace = {
+                x: chartTrace.x,
+                y: histY,
+                name: 'History',
+                type: 'scatter',
+                mode: 'lines',
+                line: { color: 'rgba(148,163,184,0.5)', width: 1.5 }
+            };
+
+            const traces = [historicalTrace];
+            let totalChange = 0, startPrice = 0, endPrice = 0;
+
+            if (predData.predictions && predData.predictions.length > 0) {
+                const predDates = predData.predictions.map(p => p.date);
+                const predPrices = predData.predictions.map(p => p.price);
+                const lastHistDate = historicalTrace.x[historicalTrace.x.length - 1];
+                const lastHistPrice = historicalTrace.y[historicalTrace.y.length - 1];
+
+                startPrice = lastHistPrice;
+                endPrice = predPrices[predPrices.length - 1];
+                totalChange = ((endPrice - startPrice) / startPrice) * 100;
+
+                predDates.unshift(lastHistDate);
+                predPrices.unshift(lastHistPrice);
+
+                traces.push({
+                    x: predDates, y: predPrices,
+                    name: `${model.name} Forecast`,
+                    type: 'scatter', mode: 'lines+markers',
+                    line: { color: model.color, width: 2, dash: 'dot' },
+                    marker: { color: model.color, size: 5 }
+                });
+
+                // Table
+                tableBody.innerHTML = '';
+                for (let i = 1; i < predDates.length; i++) {
+                    const price = predPrices[i], prevPrice = predPrices[i - 1], change = price - prevPrice;
+                    const changeColor = change >= 0 ? '#00f5a0' : '#ef4444';
+                    const row = document.createElement('tr');
+                    row.style.borderBottom = '1px solid rgba(255,255,255,0.04)';
+                    row.innerHTML = `
+                        <td style="padding:5px 8px">${predDates[i]}</td>
+                        <td style="padding:5px 8px; font-weight:600">${formatCurrency(price)}</td>
+                        <td style="padding:5px 8px; color:${changeColor}">${change >= 0 ? '▲' : '▼'} ${formatCurrency(Math.abs(change))}</td>
+                    `;
+                    tableBody.appendChild(row);
+                }
+            }
+
+            // Insight
+            const trendColor = totalChange >= 0 ? '#00f5a0' : '#ef4444';
+            const trendWord = totalChange >= 0 ? 'rise' : 'drop';
+            insightEl.innerHTML = `<b>${model.name}</b> predicts a <span style="color:${trendColor}">${totalChange >= 0 ? '+' : ''}${totalChange.toFixed(2)}%</span> ${trendWord} → <b>${formatCurrency(endPrice)}</b>`;
+
+            const fH = getChartHeight(260);
+            const config = getChartConfig();
+            const layout = getMobileChartLayout({
+                showlegend: false,
+                height: fH,
+                uirevision: 'true'
+            });
+
+            // Set container height explicitly
+            document.getElementById(model.chartId).style.height = fH + 'px';
+            Plotly.newPlot(model.chartId, traces, layout, config);
+
+        } catch (err) {
+            console.error(model.name, err);
+            insightEl.textContent = 'Failed to load ' + model.name + ' data.';
+        }
+    }
+
+    async function loadAllForecasts() {
+        const symbol = document.getElementById('symbol-select').value;
+        const btn = document.getElementById('refresh-btn');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner" style="width:14px;height:14px;border-width:2px;"></span> Loading...';
+
+        // Reset charts to loading state
+        MODELS.forEach(m => {
+            document.getElementById(m.chartId).innerHTML = '<div class="loading-spinner" style="height:260px"><div class="spinner"></div></div>';
+            document.getElementById(m.insightId).textContent = `Loading ${m.name} prediction...`;
+            document.getElementById(m.tableId).innerHTML = '';
+        });
+
+        try {
+            const histResponse = await fetch(`/api/historical/${symbol}?period=1mo&interval=1d`);
+            const histData = await histResponse.json();
+
+            if (histData.error) {
+                MODELS.forEach(m => { document.getElementById(m.insightId).textContent = 'Error: ' + histData.error; });
+                return;
+            }
+
+            // Clear loading spinners before plotting
+            MODELS.forEach(m => { document.getElementById(m.chartId).innerHTML = ''; });
+
+            // Load all 3 models in parallel
+            await Promise.all(MODELS.map(model => loadModelForecast(symbol, histData, model)));
+
+        } catch (err) {
+            console.error(err);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<span class="btn-icon">&#x21BB;</span> Update All Forecasts';
+        }
+    }
+
+    document.getElementById('refresh-btn').addEventListener('click', loadAllForecasts);
+    document.getElementById('symbol-select').addEventListener('change', loadAllForecasts);
+
+    // Initial Load
+    loadAllForecasts();
+</script>
+{% endblock %}
